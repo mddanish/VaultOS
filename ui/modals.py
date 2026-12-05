@@ -9,7 +9,7 @@ from templates import validate_template_name
 from config import (
     OS_OPTIONS, OS_DESKTOP_MAP, get_desktop_label, DEFAULT_CPUS, DEFAULT_MEMORY_GB, VERSION,
     parse_timer_seconds, validate_port, validate_username, host_mode_ports,
-    validate_cpus, validate_memory_gb, validate_web_login,
+    validate_cpus, validate_image_ref, validate_memory_gb, validate_web_login,
 )
 
 def select_is_blank(select):
@@ -262,6 +262,9 @@ class CreateContainerModal(ModalScreen):
                 
                 yield Label("Desktop Environment:")
                 yield Select([], prompt="Select OS First", id="desktop_select", disabled=True)
+
+                yield Label("Custom image (optional, replaces OS and Desktop):")
+                yield Input(placeholder="lscr.io/linuxserver/webtop:ubuntu-kde", id="custom_image")
                 
                 # Ephemeral Fields
                 with Vertical(id="ephemeral_fields", classes="hidden"):
@@ -331,6 +334,7 @@ class CreateContainerModal(ModalScreen):
         set_input("#memory_gb", "memory_gb")
         set_input("#web_user", "web_user")
         set_input("#timer", "timer")
+        set_input("#custom_image", "image")
         set_input("#volume_path", "volume")
         set_input("#adv_user", "username")
         set_input("#adv_home", "homedir")
@@ -455,10 +459,17 @@ class CreateContainerModal(ModalScreen):
                         return False
 
         elif self.current_step == 2:
-            if select_is_blank(self.query_one("#os_select", Select)) or \
+            custom = self.query_one("#custom_image", Input).value.strip()
+            if custom:
+                try:
+                    validate_image_ref(custom)
+                except ValueError as e:
+                    self.notify(str(e), severity="error")
+                    return False
+            elif select_is_blank(self.query_one("#os_select", Select)) or \
                     select_is_blank(self.query_one("#desktop_select", Select)):
-                 self.notify("OS and Desktop are required!", severity="error")
-                 return False
+                self.notify("OS and Desktop (or a custom image) are required!", severity="error")
+                return False
             
             if self.mode == "ephemeral":
                 timer = self.query_one("#timer", Input).value
@@ -575,8 +586,12 @@ class CreateContainerModal(ModalScreen):
         }
         
         if self.mode != "default":
-            config["os"] = self.query_one("#os_select", Select).value
-            config["desktop"] = self.query_one("#desktop_select", Select).value
+            custom = self.query_one("#custom_image", Input).value.strip()
+            if custom:
+                config["image"] = validate_image_ref(custom)
+            else:
+                config["os"] = self.query_one("#os_select", Select).value
+                config["desktop"] = self.query_one("#desktop_select", Select).value
         
         if self.mode == "ephemeral":
             config["timer"] = self.query_one("#timer", Input).value

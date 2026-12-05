@@ -248,6 +248,33 @@ class TestDockerIntegration(unittest.TestCase):
         finally:
             DM.delete_container(cid)
 
+    def test_store_catalog_and_update(self):
+        cid = DM.create_container({'name': 'test-store', 'port': 4022, 'type': 'default'})
+        try:
+            by_image = {e["image"]: e for e in DM.catalog()}
+            latest = by_image["lscr.io/linuxserver/webtop:latest"]
+            self.assertTrue(latest["downloaded"] and latest["in_use"] and latest["size"] > 0)
+            # Pulled moments ago by create_container, so it is current (or was just updated)
+            self.assertIn(DM.pull_image("lscr.io/linuxserver/webtop:latest"), ("up to date", "updated"))
+            with self.assertRaises(RuntimeError):
+                DM.pull_image("lscr.io/linuxserver/webtop:no-such-tag-vaultos-test")
+        finally:
+            DM.delete_container(cid)
+
+    def test_custom_image_container(self):
+        cid = DM.create_container({
+            'name': 'test-custom', 'port': 4024, 'type': 'ephemeral', 'timer': '1h',
+            'image': 'lscr.io/linuxserver/webtop:latest',
+        })
+        try:
+            c = DM.client.containers.get(cid)
+            self.assertEqual(c.attrs["Config"]["Image"], "lscr.io/linuxserver/webtop:latest")
+            self.assertEqual((c.labels.get("vaultos.os"), c.labels.get("vaultos.desktop")), ("custom", "custom"))
+            self._wait_ready(cid)
+            self.assertEqual(self._https_status(4024), 200)
+        finally:
+            DM.delete_container(cid)
+
 
 if __name__ == "__main__":
     unittest.main()

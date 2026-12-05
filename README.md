@@ -18,6 +18,7 @@ Built with Python and [Textual](https://textual.textualize.io/).
 *   **Hardened Desktops**: Optional lock-down for shared or kiosk-style desktops.
 *   **GPU Acceleration**: Optional Intel/AMD GPU passthrough (`/dev/dri`) on Linux hosts.
 *   **Image Cleanup**: See which VaultOS images are unused and free disk space. Only VaultOS's own tags are removed; images any container uses are kept.
+*   **Image Manager**: A *Store* of every webtop desktop to download ahead of time or update, plus custom images in the wizard.
 *   **Quick Actions**: Open a desktop in your browser, change or remove an expiry, and delete with confirmation.
 *   **Creation Wizard**: Step-by-step wizard to deploy new desktops.
     *   **Multiple Distros**: Alpine, Ubuntu, Fedora, Arch, and more.
@@ -120,7 +121,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
     *   `l`: View logs of selected container (follows new lines; `f` toggles follow, `Esc` closes)
     *   `s`: Open a shell in the selected container as the desktop user (`abc` or your custom user); `exit` returns to VaultOS
     *   `S`: Open a root shell in the selected container
-    *   `i`: Manage images: list VaultOS images (webtop and `vaultos-custom-*`), remove one, or remove all unused
+    *   `i`: Manage images. *Installed* tab: list VaultOS images (webtop and `vaultos-custom-*`), remove one, or remove all unused. *Store* tab: every webtop OS/desktop for this machine with its status; *Download / Update* pulls the selected one, *Update All* re-pulls every downloaded desktop. Running containers keep the old image until they are re-created.
     *   `d`: Delete selected container (asks for confirmation)
     *   `r`: Refresh List
     *   `q`: Quit
@@ -138,7 +139,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
     *   **Default**: Quick Alpine/XFCE box.
     *   **Ephemeral**: Add a timer (`s`, `m`, `h` or `d`, e.g. `30m`, `2h`) to auto-delete the container.
     *   **Persistent**: Map a local folder to safeguard your data.
-5.  **OS Selection**: Choose your flavor (Ubuntu, Arch, etc.).
+5.  **OS Selection**: Choose your flavor (Ubuntu, Arch, etc.), or enter a **custom image** (`name[:tag]`, e.g. a webtop image you built with extra apps). A custom image replaces the OS/Desktop choice and must serve the desktop like webtop does (HTTPS on port 3001). Its containers show `Custom` as OS and Desktop.
 6.  **Advanced (Persistent Only)**: 
     *   Define a **Custom Username** (replaces the default `abc`). Lowercase letters, digits, `_` and `-` only; `abc` and `root` are reserved. The account has no password (locked) and keeps passwordless `sudo`, like the default `abc` user.
     *   Map your Home Directory for seamless file access.
@@ -205,15 +206,12 @@ VaultOS maps your port to the container's HTTPS port `3001`. The certificate is 
 *   [x] Live Log Viewer within the TUI.
 *   [x] Direct Shell Access (`exec`) from the dashboard. Needs the `docker` command on PATH.
 *   [x] Network Configuration (Bridge/Host mode toggles).
+*   [x] Image Manager: Store of desktops (download/update) and custom images.
 
 ### VaultOS Web (Future)
 *   [ ] **Web-Based Interface**: A full browser-based dashboard to manage containers remotely without a terminal.
 *   [ ] **User Authentication**: Secure login system with role-based access control.
 *   [ ] **Session Management**: Persistent user sessions and connection history.
-*   [ ] **Advanced Image Management**: 
-    *   GUI for pulling/updating images.
-    *   Support for **Custom Images** (pre-loaded with specific apps/tools).
-    *   "App Store" style browser for available desktop environments.
 
 ---
 
