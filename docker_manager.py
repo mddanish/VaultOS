@@ -42,8 +42,8 @@ def build_custom_dockerfile(base_image, username):
     the same as the stock 'abc' user.
     """
     validate_username(username)
-    is_alpine = base_image.endswith(":latest") or "-alpine-" in base_image
-    install = "apk add --no-cache sudo shadow bash && " if is_alpine else ""
+    # Detect the distro at build time: tags do not reliably say which base an image uses.
+    install = "if command -v apk >/dev/null 2>&1; then apk add --no-cache sudo shadow bash; fi && "
     return f"""
 FROM {base_image}
 ENV USER={username}
@@ -195,10 +195,12 @@ class DockerManager:
             image_tag = image_tag_for(os_name, desktop, self._get_architecture())
             base_image = f"{WEBTOP_REPO}:{image_tag}"
 
-            # 2. Labels (validate timer before any slow pull/build)
+            # 2. Labels. Validate the timer now, but start the clock only when the
+            #    container starts (pull/build can take longer than the timer).
             labels = {LABEL_APP: LABEL_APP_VALUE, LABEL_OS: os_name, LABEL_DESKTOP: desktop}
+            timer_seconds = None
             if mode == 'ephemeral' and config.get('timer'):
-                labels[LABEL_EXPIRES] = str(time.time() + parse_timer_seconds(config.get('timer')))
+                timer_seconds = parse_timer_seconds(config.get('timer'))
 
             cpus = validate_cpus(config.get('cpus', DEFAULT_CPUS), os.cpu_count())
             memory_gb = validate_memory_gb(config.get('memory_gb', DEFAULT_MEMORY_GB))
@@ -230,6 +232,9 @@ class DockerManager:
                 environment['PASSWORD'] = web_password
                 if web_user:
                     environment['CUSTOM_USER'] = web_user
+
+            if timer_seconds is not None:
+                labels[LABEL_EXPIRES] = str(time.time() + timer_seconds)
 
             container = self.client.containers.run(
                 final_image,
