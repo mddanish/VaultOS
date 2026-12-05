@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VaultOS Web</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>VaultOS <span id="version"></span></h1>
+    <button id="logout" class="hidden">Log out</button>
+  </header>
+
+  <main>
+    <section id="login-view" class="hidden">
+      <form id="login-form" class="card narrow">
+        <h2>Log in</h2>
+        <label>Admin password <input type="password" id="login-password" autocomplete="current-password" required></label>
+        <button type="submit" class="primary">Log in</button>
+      </form>
+    </section>
+
+    <section id="dash-view" class="hidden">
+      <div class="toolbar">
+        <button id="refresh">Refresh</button>
+        <button id="show-create" class="primary">Create</button>
+        <span id="summary"></span>
+      </div>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Name</th><th>Status</th><th>OS</th><th>Desktop</th><th>Port</th><th>Expires</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+
+      <form id="create-form" class="card hidden">
+        <h2>Create container</h2>
+        <div class="grid">
+          <label>Name <input name="name" required maxlength="40" placeholder="dev-box"></label>
+          <label>Port <input name="port" type="number" min="1" max="65535" required placeholder="3001"></label>
+          <label>Mode
+            <select name="type">
+              <option value="default">Default (Alpine XFCE)</option>
+              <option value="persistent">Persistent</option>
+              <option value="ephemeral">Ephemeral</option>
+            </select>
+          </label>
+          <label>Network
+            <select name="network">
+              <option value="bridge">Bridge (port mapped)</option>
+              <option value="host">Host (uses port, port+1)</option>
+            </select>
+          </label>
+          <label class="needs-os">OS <select name="os"></select></label>
+          <label class="needs-os">Desktop <select name="desktop"></select></label>
+          <label class="needs-os wide">Custom image (optional, replaces OS and Desktop)
+            <input name="image" placeholder="lscr.io/linuxserver/webtop:ubuntu-kde"></label>
+          <label class="needs-timer">Timer <input name="timer" placeholder="30m, 2h, 1d"></label>
+          <label class="needs-volume wide">Volume path (host) <input name="volume" placeholder="/data/config"></label>
+          <label>CPU cores <input name="cpus" type="number" step="0.5" min="0.5" value="2"></label>
+          <label>Memory (GB) <input name="memory_gb" type="number" step="0.5" min="0.5" value="1"></label>
+          <label>Desktop login user <input name="web_user" placeholder="abc" autocomplete="off"></label>
+          <label>Desktop login password <input name="web_password" type="password" autocomplete="new-password"></label>
+          <label class="check"><input name="harden" type="checkbox"> Harden desktop</label>
+          <label class="check"><input name="gpu" type="checkbox"> GPU acceleration (/dev/dri)</label>
+        </div>
+        <div class="toolbar">
+          <button type="submit" class="primary">Create</button>
+          <button type="button" id="cancel-create">Cancel</button>
+        </div>
+      </form>
+    </section>
+    <p id="message" role="status"></p>
+  </main>
+</body>
+</html>
