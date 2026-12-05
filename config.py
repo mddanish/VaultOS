@@ -1,8 +1,11 @@
+import re
+
+# Supported webtop tags. Enterprise Linux ("el") tags are deprecated upstream
+# (linuxserver/docker-webtop, 07.05.26) and are no longer offered.
 OS_DESKTOP_MAP = {
-    "alpine": ["i3", "kde", "mate", "xfce"], 
+    "alpine": ["i3", "kde", "mate", "xfce"],
     "arch": ["i3", "kde", "mate", "xfce"],
     "debian": ["i3", "kde", "mate", "xfce"],
-    "el": ["i3", "mate", "xfce"],
     "fedora": ["i3", "kde", "mate", "xfce"],
     "ubuntu": ["i3", "kde", "mate", "xfce"],
 }
@@ -11,12 +14,96 @@ OS_OPTIONS = [
     ("Alpine", "alpine"),
     ("Arch", "arch"),
     ("Debian", "debian"),
-    ("Enterprise Linux", "el"),
     ("Fedora", "fedora"),
     ("Ubuntu", "ubuntu"),
 ]
+
+WEBTOP_REPO = "lscr.io/linuxserver/webtop"
+
+# Selkies-based webtop images serve the GUI over HTTPS on 3001.
+# Port 3000 is plain HTTP and must be reverse-proxied, so it is not used.
+CONTAINER_PORT = "3001/tcp"
+LEGACY_CONTAINER_PORT = "3000/tcp"
+
+# Labels written on every container VaultOS creates.
+LABEL_APP = "app"
+LABEL_APP_VALUE = "vaultOS"
+LABEL_EXPIRES = "vaultos.expires"
+LABEL_OS = "vaultos.os"
+LABEL_DESKTOP = "vaultos.desktop"
+
+TIMER_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+TIMER_PATTERN = re.compile(r"^\s*(\d+)\s*([smhd])\s*$", re.IGNORECASE)
+
+USERNAME_PATTERN = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+RESERVED_USERNAMES = {"abc", "root"}
+
 
 def get_desktop_label(key):
     if not key:
         return "Unknown"
     return key.upper() if len(key) <= 3 else key.capitalize()
+
+
+def parse_timer_seconds(timer_str):
+    """Converts '30s', '15m', '2h' or '1d' to seconds. Raises ValueError on bad input."""
+    m = TIMER_PATTERN.match(timer_str or "")
+    if not m:
+        raise ValueError(f"Invalid timer '{timer_str}'. Use a number followed by s, m, h or d (e.g. 30m).")
+    seconds = int(m.group(1)) * TIMER_UNITS[m.group(2).lower()]
+    if seconds <= 0:
+        raise ValueError("Timer must be greater than zero.")
+    return seconds
+
+
+def validate_username(username):
+    """Raises ValueError unless username is a safe Linux user name."""
+    if not username or not USERNAME_PATTERN.match(username):
+        raise ValueError(
+            "Invalid username. Use lowercase letters, digits, '_' or '-', "
+            "start with a letter or '_', max 32 characters."
+        )
+    if username in RESERVED_USERNAMES:
+        raise ValueError(f"Username '{username}' is reserved.")
+    return username
+
+
+def validate_port(port):
+    """Returns port as int. Raises ValueError if not in 1-65535."""
+    try:
+        value = int(port)
+    except (TypeError, ValueError):
+        raise ValueError(f"Invalid port '{port}'.")
+    if not 1 <= value <= 65535:
+        raise ValueError(f"Port {value} is out of range (1-65535).")
+    return value
+
+
+def image_tag_for(os_name, desktop, arch):
+    """Returns the webtop tag for an OS/desktop pair."""
+    if os_name == "alpine" and desktop == "xfce":
+        return "latest"
+    return f"{arch}-{os_name}-{desktop}"
+
+
+def parse_os_desktop_from_tag(image_ref):
+    """Best-effort (os, desktop) from a webtop image reference. Returns ('N/A', 'N/A') if unknown."""
+    if not image_ref or not image_ref.startswith(WEBTOP_REPO + ":"):
+        return "N/A", "N/A"
+    tag = image_ref.rsplit(":", 1)[-1]
+    if tag == "latest":
+        return "alpine", "xfce"
+    parts = tag.split("-")
+    if len(parts) >= 3 and parts[-2] in OS_DESKTOP_MAP:
+        return parts[-2], parts[-1]
+    if len(parts) == 2 and parts[0] in OS_DESKTOP_MAP:
+        return parts[0], parts[1]
+    return "N/A", "N/A"
+
+
+def format_os_label(os_name):
+    return os_name.capitalize() if os_name and os_name != "N/A" else "N/A"
+
+
+def format_desktop_label(desktop):
+    return get_desktop_label(desktop) if desktop and desktop != "N/A" else "N/A"

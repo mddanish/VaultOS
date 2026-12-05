@@ -1,0 +1,65 @@
+"""
+Integration tests against a real Docker daemon.
+
+They pull webtop images and create real containers, so they are slow.
+They run wherever a Docker daemon is reachable (GitHub's ubuntu-latest
+runners have one). They are skipped only when no daemon can be reached.
+"""
+import os
+import sys
+import tempfile
+import time
+import unittest
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from docker_manager import DockerManager  # noqa: E402
+
+
+def _connect():
+    try:
+        return DockerManager()
+    except RuntimeError:
+        return None
+
+
+DM = _connect()
+
+
+@unittest.skipIf(DM is None, "Docker daemon not reachable")
+class TestDockerIntegration(unittest.TestCase):
+    def _active_ids(self):
+        return {c.id for c in DM.get_and_prune_containers()}
+
+    def test_ephemeral_expires(self):
+        cid = DM.create_container({
+            'name': 'test-ephemeral', 'port': 4000, 'type': 'ephemeral',
+            'os': 'alpine', 'desktop': 'xfce', 'timer': '5s',
+        })
+        try:
+            time.sleep(2)
+            self.assertIn(cid, self._active_ids(), "Removed too early")
+            time.sleep(5)
+            self.assertNotIn(cid, self._active_ids(), "Should have expired and been removed")
+        finally:
+            try:
+                DM.delete_container(cid)
+            except RuntimeError:
+                pass  # Already pruned
+
+    def test_persistent_custom_user(self):
+        with tempfile.TemporaryDirectory() as cfg, tempfile.TemporaryDirectory() as home:
+            cid = DM.create_container({
+                'name': 'test-persistent', 'port': 4002, 'type': 'persistent',
+                'os': 'alpine', 'desktop': 'xfce', 'volume': cfg,
+                'advanced': True, 'username': 'testuser', 'homedir': home,
+            })
+            try:
+                container = DM.client.containers.get(cid)
+                self.assertIn(container.status, ("created", "running"))
+            finally:
+                DM.delete_container(cid)
+
+
+if __name__ == "__main__":
+    unittest.main()

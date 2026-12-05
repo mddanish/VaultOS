@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vaultos"
+version = "1.0.0"
+description = "Terminal UI for managing LinuxServer.io webtop desktop containers"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+dependencies = [
+    "textual>=0.40.0",
+    "docker>=6.1.0",
+]
+
+[project.urls]
+Repository = "https://github.com/mddanish/vaultos"
+
+[project.scripts]
+vaultos = "main:main"
+
+[tool.setuptools]
+py-modules = ["main", "docker_manager", "config"]
+packages = ["ui"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

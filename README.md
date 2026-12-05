@@ -16,9 +16,9 @@ Built with Python and [Textual](https://textual.textualize.io/).
     *   **Multiple Distros**: Alpine, Ubuntu, Fedora, Arch, and more.
     *   **Desktop Environments**: XFCE, KDE, MATE, i3.
 *   **Modes**:
-    *   **Ephemeral**: Temporary disposable desktops with auto-expiry timers (e.g., "30s", "1h").
+    *   **Ephemeral**: Temporary disposable desktops with auto-expiry timers (e.g., "30s", "15m", "1h", "1d").
     *   **Persistent**: Durable environments with data persistence.
-*   **Advanced Configuration**: Custom usernames, home directory mapping, and VNC configuration patching.
+*   **Advanced Configuration**: Custom usernames, home directory mapping, and service script patching.
 *   **Cross-Platform**: Automatic path handling for Windows and Linux.
 
 ---
@@ -69,7 +69,7 @@ python -m venv venv
 .\venv\Scripts\activate
 
 # Install Dependencies
-pip install textual docker
+pip install -r requirements.txt
 ```
 
 **Linux / Mac**:
@@ -84,7 +84,7 @@ python3 -m venv venv
 source venv/bin/activate
 
 # Install Dependencies
-pip install textual docker
+pip install -r requirements.txt
 ```
 
 ---
@@ -95,6 +95,14 @@ Start the application:
 ```bash
 python main.py
 ```
+
+Or install it as a package (`pip install .`) and run `vaultos`.
+
+### Running Tests
+```bash
+python -m pytest
+```
+Docker integration tests (`tests/test_docker_integration.py`) need a running Docker daemon. They pull images and create real containers, and are skipped when no daemon is reachable.
 
 ### The Dashboard
 *   **Navigation**: Use arrow keys to select containers.
@@ -109,17 +117,19 @@ python main.py
 2.  **Basic Config**: Set a name (e.g., `dev-box`) and a local port (e.g., `3001`).
 3.  **Choose Mode**:
     *   **Default**: Quick Alpine/XFCE box.
-    *   **Ephemeral**: Add a timer (e.g., `2h`) to auto-delete the container.
+    *   **Ephemeral**: Add a timer (`s`, `m`, `h` or `d`, e.g. `30m`, `2h`) to auto-delete the container.
     *   **Persistent**: Map a local folder to safeguard your data.
 4.  **OS Selection**: Choose your flavor (Ubuntu, Arch, etc.).
 5.  **Advanced (Persistent Only)**: 
-    *   Define a **Custom Username** (replaces the default `abc`).
+    *   Define a **Custom Username** (replaces the default `abc`). Lowercase letters, digits, `_` and `-` only; `abc` and `root` are reserved. The account has no password (locked) and keeps passwordless `sudo`, like the default `abc` user.
     *   Map your Home Directory for seamless file access.
     *   *Note: VaultOS automatically patches system scripts to ensure VNC works with your custom user.*
 
 ### Accessing the Desktop
 Once running, open your browser and go to:
-`http://localhost:<PORT>` (e.g., http://localhost:3001)
+`https://localhost:<PORT>` (e.g., https://localhost:3001)
+
+VaultOS maps your port to the container's HTTPS port `3001`. The certificate is self-signed, so accept the browser warning. HTTPS is required for full functionality (video/audio use WebCodecs, which browsers block over plain HTTP).
 
 ---
 
@@ -153,14 +163,15 @@ Once running, open your browser and go to:
 
 **Seamless Desktop Access**  
 *Access your full Linux Desktop environment directly in the browser via WebTop technology. No VNC client required.*
-![Web Desktop](screenshots/browser.png)
+![Web Desktop](screenshots/Browser.png)
 
 ---
 
 ## ⚠️ Important Notes & Warnings
 
-*   **VNC/WebSocket Issues**: If you use a custom username and experience disconnection, ensure you are using the latest version of VaultOS. The application patches internal container scripts (`/etc/cont-init.d`) to match your username.
+*   **WebSocket Issues**: If you use a custom username and experience disconnection, ensure you are using the latest version of VaultOS. The application patches internal container scripts (`/etc/cont-init.d`) to match your username.
 *   **Volume Permissions**: On Linux, creating persistent volumes might result in files owned by `root` or `1000:1000`. VaultOS attempts to `chown` directories, but user-namespace remapping in standard Docker can vary.
+*   **Enterprise Linux**: `el` images are deprecated upstream and are no longer offered.
 *   **Resource Limits**: To prevent system overload, VaultOS limits all managed containers to **2 CPU Cores** and **1GB RAM** by default.
 
 ---
