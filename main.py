@@ -1,10 +1,27 @@
 from textual.app import App, ComposeResult
-from textual.containers import Container, Horizontal, Vertical
+from textual.containers import Horizontal, Vertical
 from textual.widgets import Header, Footer, DataTable, Button, Static
 from textual import on, work
-from docker_manager import DockerManager
+from docker_manager import DockerManager, get_host_port, get_os_desktop
+from config import LABEL_EXPIRES, format_os_label, format_desktop_label
 from ui.modals import DownloadProgressModal, CreateContainerModal, AboutModal
 import asyncio
+import time
+
+POLL_INTERVAL = 3  # seconds between Docker polls (also prunes expired containers)
+
+
+def format_remaining(expiry_ts, now):
+    """DD:HH:MM:SS until expiry_ts, 'Expired', or 'No Expire' when there is no expiry."""
+    if expiry_ts is None:
+        return "No Expire"
+    remaining = expiry_ts - now
+    if remaining <= 0:
+        return "Expired"
+    m, s = divmod(int(remaining), 60)
+    h, m = divmod(m, 60)
+    d, h = divmod(h, 24)
+    return f"{d:02d}:{h:02d}:{m:02d}:{s:02d}"
 
 class VaultOSApp(App):
     """A TUI to manage vaultOS containers."""
@@ -59,6 +76,7 @@ class VaultOSApp(App):
 
     def on_mount(self):
         self.manager = None
+        self.expiries = {}  # container id -> expiry timestamp (or None)
         try:
             self.manager = DockerManager()
         except RuntimeError as e:
@@ -98,16 +116,27 @@ class VaultOSApp(App):
         table.add_column(sep, width=1)
         table.add_column("Port", width=w_port)
         table.add_column(sep, width=1)
-        table.add_column("Expires", width=w_expires)
+        table.add_column("Expires", width=w_expires, key="expires")
         table.cursor_type = "row"
         table.zebra_stripes = True
         
         self.action_refresh_list()
-        self.set_interval(1, self.check_expiration) # Update every 1s for countdown
+        self.set_interval(POLL_INTERVAL, self.action_refresh_list)  # Poll Docker + prune expired
+        self.set_interval(1, self.tick_countdown)  # Local countdown, no Docker call
 
-    def check_expiration(self):
-        """Called every 1s to trigger refresh (which handles pruning)."""
-        self.action_refresh_list()
+    def tick_countdown(self):
+        """Updates only the Expires column every second from cached data."""
+        if not self.expiries:
+            return
+        table = self.query_one(DataTable)
+        now = time.time()
+        for cid, expiry in self.expiries.items():
+            if expiry is None:
+                continue
+            try:
+                table.update_cell(cid, "expires", format_remaining(expiry, now))
+            except Exception:
+                pass  # Row removed between polls
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -122,13 +151,13 @@ class VaultOSApp(App):
                 yield Button("Refresh", id="btn_refresh")
         yield Footer()
 
-    def update_status_bar(self):
+    def update_status_bar(self, containers=None):
         status_bar = self.query_one("#statusbar", Static)
         if not self.manager:
-             status_bar.update("🔴 Docker Disconnected | Ver: N/A")
-             return
+            status_bar.update("🔴 Docker Disconnected | Ver: N/A")
+            return
 
-        info = self.manager.get_system_info()
+        info = self.manager.get_system_info(containers)
         icon = "🟢" if info['connected'] else "🔴"
         ver = f"Docker v{info['engine_version']} (API {info['api_version']})"
         total = info['total']
@@ -138,7 +167,7 @@ class VaultOSApp(App):
         content = f"{icon} {ver} | {stats}"
         status_bar.update(content)
 
-    @work(exclusive=True)
+    @work(exclusive=True, group="refresh")
     async def action_refresh_list(self):
         if not self.manager:
              self.update_status_bar()
@@ -155,70 +184,41 @@ class VaultOSApp(App):
         # UI Updates happen on main thread (async method context is main thread)
         try:
             table = self.query_one(DataTable)
-        except:
-             return
+        except Exception:
+            return
 
         selected_row = table.cursor_row
         table.clear()
-        
+        self.expiries = {}
+
         try:
-            import time
             now = time.time()
-
+            sep = "│"
             for c in containers:
-                # Extract Port
-                ports = c.attrs['NetworkSettings']['Ports']
-                host_port = "N/A"
-                if ports and '3000/tcp' in ports and ports['3000/tcp']:
-                    host_port = ports['3000/tcp'][0]['HostPort']
-                
-                # Extract OS/Desktop from Image Tag
-                image_tag = c.image.tags[0] if c.image.tags else "unknown"
-                os_name = "N/A"
-                desktop = "N/A"
-                tag_suffix = image_tag.split(":")[-1]
-                if tag_suffix == "latest":
-                    os_name = "Alpine"
-                    desktop = "XFCE"
-                else:
-                    parts = tag_suffix.split("-")
-                    if len(parts) >= 3:
-                         os_name = parts[1].capitalize()
-                         desktop = parts[2].upper()
-                    elif len(parts) == 2:
-                         os_name = parts[0].capitalize()
-                         desktop = parts[1].upper()
-                
-                # Expiry
-                expiry_ts = c.labels.get('vaultos.expires')
-                expiry_str = "No Expire"
-                if expiry_ts:
-                    remaining = float(expiry_ts) - now
-                    if remaining > 0:
-                        m, s = divmod(int(remaining), 60)
-                        h, m = divmod(m, 60)
-                        d, h = divmod(h, 24)
-                        expiry_str = f"{d:02d}:{h:02d}:{m:02d}:{s:02d}"
-                    else:
-                        expiry_str = "Expired"
+                os_name, desktop = get_os_desktop(c)
+                expiry_raw = c.labels.get(LABEL_EXPIRES)
+                try:
+                    expiry = float(expiry_raw) if expiry_raw else None
+                except ValueError:
+                    expiry = None
+                self.expiries[c.id] = expiry
 
-                sep = "│"
                 table.add_row(
                     c.short_id, sep,
                     c.name, sep,
                     c.status, sep,
-                    os_name, sep,
-                    desktop, sep,
-                    host_port, sep,
-                    expiry_str, 
+                    format_os_label(os_name), sep,
+                    format_desktop_label(desktop), sep,
+                    get_host_port(c), sep,
+                    format_remaining(expiry, now),
                     key=c.id
                 )
-            
-            if selected_row is not None and selected_row < len(containers):
-                 table.cursor_coordinate = (selected_row, 0)
 
-            self.update_status_bar()
-            
+            if selected_row is not None and selected_row < len(containers):
+                table.cursor_coordinate = (selected_row, 0)
+
+            self.update_status_bar(containers)
+
         except Exception as e:
             self.notify(f"Error updating UI: {e}", severity="error")
 
@@ -228,9 +228,9 @@ class VaultOSApp(App):
             if table.cursor_row is None:
                  return None
             row_key = table.coordinate_to_cell_key(table.cursor_coordinate).row_key
-            return row_key.value # key was passed as string c.id
-        except:
-             return None
+            return row_key.value  # key was passed as string c.id
+        except Exception:
+            return None
 
     @on(Button.Pressed, "#btn_create")
     def on_create_btn(self):
@@ -249,7 +249,7 @@ class VaultOSApp(App):
 
         self.push_screen(CreateContainerModal(), handle_create)
 
-    @work(exclusive=True, thread=True)
+    @work(thread=True, group="create")
     def create_container_worker(self, config):
         dl_modal = DownloadProgressModal()
         is_downloading = False
@@ -270,7 +270,10 @@ class VaultOSApp(App):
             if is_downloading:
                 self.app.call_from_thread(dl_modal.dismiss)
                 
-            self.app.call_from_thread(self.notify, f"Container Created: {cid}", severity="success")
+            port = config.get('port')
+            self.app.call_from_thread(
+                self.notify, f"Container created: {cid[:12]} — open https://localhost:{port}", timeout=10
+            )
             self.app.call_from_thread(self.action_refresh_list)
         except Exception as e:
             if is_downloading:
@@ -314,6 +317,9 @@ class VaultOSApp(App):
     def on_refresh_btn(self):
         self.action_refresh_list()
 
+def main():
+    VaultOSApp().run()
+
+
 if __name__ == "__main__":
-    app = VaultOSApp()
-    app.run()
+    main()

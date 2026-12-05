@@ -1,36 +1,113 @@
-import docker
-from docker.errors import DockerException, NotFound
+import io
+import platform
+import socket
+import time
+import uuid
 
-IMAGE_NAME = "lscr.io/linuxserver/webtop:latest"
+import docker
+from docker.errors import NotFound
+
+from config import (
+    CONTAINER_PORT,
+    LABEL_APP,
+    LABEL_APP_VALUE,
+    LABEL_DESKTOP,
+    LABEL_EXPIRES,
+    LABEL_OS,
+    LEGACY_CONTAINER_PORT,
+    WEBTOP_REPO,
+    image_tag_for,
+    parse_os_desktop_from_tag,
+    parse_timer_seconds,
+    validate_port,
+    validate_username,
+)
+
+NAME_PREFIX = "vaultos-"
+
+
+def build_custom_dockerfile(base_image, username):
+    """
+    Returns a Dockerfile that renames the LSIO 'abc' user to `username`.
+    `username` must already be validated with config.validate_username.
+    The account password stays locked; sudo works without a password,
+    the same as the stock 'abc' user.
+    """
+    validate_username(username)
+    is_alpine = base_image.endswith(":latest") or "-alpine-" in base_image
+    install = "apk add --no-cache sudo shadow bash && " if is_alpine else ""
+    return f"""
+FROM {base_image}
+ENV USER={username}
+ENV HOME=/home/{username}
+RUN {install}usermod -l {username} abc && \\
+    (groupmod -n {username} abc || true) && \\
+    if [ -d "/home/abc" ]; then mv /home/abc /home/{username}; else mkdir -p /home/{username}; fi && \\
+    usermod -d /home/{username} {username} && \\
+    ln -s /home/{username} /home/abc && \\
+    chown -R {username}:{username} /home/{username} && \\
+    (chown -R {username}:{username} /config || true) && \\
+    (find /etc/cont-init.d /etc/services.d /etc/s6-overlay -type f \\
+        -exec sed -i 's/abc/{username}/g' {{}} + || true) && \\
+    passwd -l {username} && \\
+    mkdir -p /etc/sudoers.d && \\
+    echo '{username} ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/{username} && \\
+    chmod 0440 /etc/sudoers.d/{username}
+"""
+
+
+def is_port_free(port):
+    """True if nothing on the host listens on `port`."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("0.0.0.0", port))
+            return True
+        except OSError:
+            return False
+
+
+def get_host_port(container):
+    """Host port mapped to the webtop GUI port, or 'N/A'."""
+    ports = container.attrs.get("NetworkSettings", {}).get("Ports") or {}
+    for key in (CONTAINER_PORT, LEGACY_CONTAINER_PORT):
+        if ports.get(key):
+            return ports[key][0].get("HostPort", "N/A")
+    return "N/A"
+
+
+def get_os_desktop(container):
+    """(os, desktop) from VaultOS labels, falling back to the image tag."""
+    labels = container.labels or {}
+    if labels.get(LABEL_OS) and labels.get(LABEL_DESKTOP):
+        return labels[LABEL_OS], labels[LABEL_DESKTOP]
+    image_ref = container.attrs.get("Config", {}).get("Image", "")
+    return parse_os_desktop_from_tag(image_ref)
+
 
 class DockerManager:
     def __init__(self):
         try:
             self.client = docker.from_env()
-        except DockerException as e:
+            ver = self.client.version()
+        except Exception as e:
             raise RuntimeError(f"Could not connect to Docker Daemon: {e}")
+        self.engine_version = ver.get('Version', 'Unknown')
+        self.api_version = ver.get('ApiVersion', 'Unknown')
 
     def list_containers(self):
-        """Returns a list of vaultOS containers."""
+        """Returns VaultOS containers (by label or by name prefix)."""
         try:
-            # Filter strictly for containers managed by this app
-            all_containers = self.client.containers.list(all=True)
-            vault_containers = []
-            for container in all_containers:
-                # User rule: "using vaultos label or vaultos from container name filter"
-                is_vault = False
-                
-                # Check Label
-                if container.labels.get('app') == 'vaultOS':
-                    is_vault = True
-                
-                # Check Name Prefix
-                elif container.name.startswith("vaultos-"):
-                    is_vault = True
-                    
-                if is_vault:
-                    vault_containers.append(container)
-            return vault_containers
+            by_label = self.client.containers.list(
+                all=True, filters={"label": f"{LABEL_APP}={LABEL_APP_VALUE}"}
+            )
+            by_name = self.client.containers.list(all=True, filters={"name": NAME_PREFIX})
+            seen = {c.id: c for c in by_label}
+            for c in by_name:
+                # Docker's name filter is a substring match; keep prefix matches only.
+                if c.name.startswith(NAME_PREFIX):
+                    seen.setdefault(c.id, c)
+            return list(seen.values())
         except Exception as e:
             print(f"Error listing containers: {e}")
             return []
@@ -38,95 +115,60 @@ class DockerManager:
     def create_container(self, config: dict, progress_callback=None) -> str:
         """
         Creates a container based on the config dictionary.
-        progress_callback: function(str) -> None, called with status updates during pull.
+        progress_callback: function(str) -> None, called with status updates during pull/build.
         """
         try:
-            user_name = config.get('name')
-            
-            # Generate 5-digit hex
-            import uuid
-            hex_id = uuid.uuid4().hex[:5]
-            
-            # New Name: vaultos-<5digithex>-<name>
-            name = f"vaultos-{hex_id}-{user_name}"
-            
-            port = int(config.get('port'))
+            port = validate_port(config.get('port'))
+            if not is_port_free(port):
+                raise ValueError(f"Port {port} is already in use on the host.")
+
             mode = config.get('type', 'default')
-            
-            # 1. Determine Image Tag
-            image_tag = "latest"
+            name = f"{NAME_PREFIX}{uuid.uuid4().hex[:5]}-{config.get('name')}"
+
+            # 1. Image
             if mode == 'default':
-                image_tag = "latest"
+                os_name, desktop = 'alpine', 'xfce'
             else:
                 os_name = config.get('os', 'alpine')
                 desktop = config.get('desktop', 'xfce')
-                
-                # Architecture Detection
-                arch = self._get_architecture()
-                
-                # Construct tag: e.g. amd64-alpine-i3, arm64v8-arch-kde
-                if os_name == 'alpine' and desktop == 'xfce':
-                     image_tag = "latest"
-                else:
-                     image_tag = f"{arch}-{os_name}-{desktop}"
-            
-            base_image = f"lscr.io/linuxserver/webtop:{image_tag}"
+            image_tag = image_tag_for(os_name, desktop, self._get_architecture())
+            base_image = f"{WEBTOP_REPO}:{image_tag}"
 
-            # 2. Handle Custom Build (Persistent Advanced)
+            # 2. Labels (validate timer before any slow pull/build)
+            labels = {LABEL_APP: LABEL_APP_VALUE, LABEL_OS: os_name, LABEL_DESKTOP: desktop}
+            if mode == 'ephemeral' and config.get('timer'):
+                labels[LABEL_EXPIRES] = str(time.time() + parse_timer_seconds(config.get('timer')))
+
+            username = None
+            if mode == 'persistent' and config.get('advanced') and config.get('username'):
+                username = validate_username(config.get('username'))
+
+            # 3. Pull base image if needed
+            self._ensure_image(base_image, progress_callback)
+
+            # 4. Custom user layer (persistent advanced)
             final_image = base_image
-            if mode == 'persistent' and config.get('advanced'):
-                username = config.get('username')
-                if username:
-                    # Build custom image with new user
-                    final_image = self.build_custom_image(base_image, username)
+            if username:
+                final_image = self.build_custom_image(base_image, image_tag, username, progress_callback)
 
-            # 3. Pull image if needed
-            try:
-                self.client.images.get(final_image)
-            except NotFound:
-                if progress_callback:
-                    progress_callback(f"Image {final_image} not found. Starting download...")
-                    self._pull_with_progress(final_image, progress_callback)
-                else:
-                    print(f"Pulling {final_image}...")
-                    self.client.images.pull(final_image)
-
-            # 4. Prepare Run Args
-            environment = {
-                'PUID': '1000',
-                'PGID': '1000', 
-                'TZ': 'Etc/UTC'
-            }
-            
-            labels = {'app': 'vaultOS'}
-            if mode == 'ephemeral':
-                if config.get('timer'):
-                    import time
-                    expiry = self._parse_timer(config.get('timer'))
-                    labels['vaultos.expires'] = str(expiry)
-
+            # 5. Volumes
             volumes = {}
             if mode == 'persistent':
-                vconf = config.get('volume')
-                if vconf:
-                    volumes[vconf] = {'bind': '/config', 'mode': 'rw'}
-                
-                # Advanced home mapping
-                if config.get('advanced') and config.get('homedir'):
-                     username = config.get('username', 'abc') 
-                     volumes[config.get('homedir')] = {'bind': f'/home/{username}', 'mode': 'rw'}
+                if config.get('volume'):
+                    volumes[config.get('volume')] = {'bind': '/config', 'mode': 'rw'}
+                if username and config.get('homedir'):
+                    volumes[config.get('homedir')] = {'bind': f'/home/{username}', 'mode': 'rw'}
 
-            
             container = self.client.containers.run(
                 final_image,
                 name=name,
-                ports={'3000/tcp': port}, # Only map 3000, ignore 3001 (ssl) for now
+                ports={CONTAINER_PORT: port},
                 labels=labels,
-                environment=environment,
+                environment={'PUID': '1000', 'PGID': '1000', 'TZ': 'Etc/UTC'},
                 detach=True,
                 shm_size="1gb",
-                mem_limit="1g",       # Limit RAM to 1GB
-                nano_cpus=2000000000, # Limit CPU to 2 Cores
+                mem_limit="1g",        # Limit RAM to 1GB
+                nano_cpus=2000000000,  # Limit CPU to 2 Cores
                 restart_policy={"Name": "unless-stopped"} if mode != 'ephemeral' else None,
                 volumes=volumes
             )
@@ -135,216 +177,111 @@ class DockerManager:
         except Exception as e:
             raise RuntimeError(f"Failed to create container: {e}")
 
-    def _get_architecture(self):
-        import platform
-        machine = platform.machine().lower()
-        # x86-64 -> amd64
-        if machine in ['x86_64', 'amd64']:
-            return 'amd64'
-        # arm64 -> arm64v8 (user requested m64v8 but standard is arm64v8, assuming typo)
-        elif machine in ['aarch64', 'arm64']:
-            return 'arm64v8'
-        else:
-            return 'amd64' # Fallback default
-
-    def build_custom_image(self, base_image, username) -> str:
-        """
-        Builds a custom layer on top of base_image to add a user.
-        Returns the new image tag.
-        """
-        import io
-        
-        # Check if Alpine (latest or explicit alpine tag)
-        is_alpine = "dis-alpine" in base_image # Tag logic we used is os-desktop, so 'alpine' in string?
-        # base_image is "lscr.io/linuxserver/webtop:tag"
-        # our tag logic: "alpine-xfce", "arch-kde", etc. "latest" is alpine.
-        if ":latest" in base_image or "alpine" in base_image:
-             # Alpine Logic:
-             # - Install sudo, shadow (for chpasswd), bash
-             # - adduser -D
-             dockerfile = f"""
-             FROM {base_image}
-             ENV USER={username}
-             ENV HOME=/home/{username}
-             RUN apk add --no-cache sudo shadow bash && \\
-                 usermod -l {username} abc && \\
-                 (groupmod -n {username} abc || true) && \\
-                 if [ -d "/home/abc" ]; then mv /home/abc /home/{username}; else mkdir -p /home/{username}; fi && \\
-                 usermod -d /home/{username} {username} && \\
-                 ln -s /home/{username} /home/abc && \\
-                 chown -R {username}:{username} /home/{username} && \\
-                 chown -R {username}:{username} /config || true && \\
-                 (find /etc/cont-init.d /etc/services.d /etc/s6-overlay -type f -exec sed -i 's/abc/{username}/g' {{}} + || true) && \\
-                 echo '{username}:{username}' | chpasswd && \\
-                 echo '{username} ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/{username} && \\
-                 chmod 0440 /etc/sudoers.d/{username}
-             """
-        else:
-             # Standard Linux (Debian/Ubuntu/Fedora/Arch/EL)
-             dockerfile = f"""
-             FROM {base_image}
-             ENV USER={username}
-             ENV HOME=/home/{username}
-             RUN usermod -l {username} abc && \\
-                 (groupmod -n {username} abc || true) && \\
-                 if [ -d "/home/abc" ]; then mv /home/abc /home/{username}; else mkdir -p /home/{username}; fi && \\
-                 usermod -d /home/{username} {username} && \\
-                 ln -s /home/{username} /home/abc && \\
-                 chown -R {username}:{username} /home/{username} && \\
-                 chown -R {username}:{username} /config || true && \\
-                 (find /etc/cont-init.d /etc/services.d /etc/s6-overlay -type f -exec sed -i 's/abc/{username}/g' {{}} + || true) && \\
-                 echo '{username}:{username}' | chpasswd && \\
-                 echo '{username} ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/{username} && \\
-                 chmod 0440 /etc/sudoers.d/{username}
-             """
-        
-        tag_name = f"vaultos-custom-{username}"
-        f = io.BytesIO(dockerfile.encode('utf-8'))
-        
-        logs = []
+    def _ensure_image(self, image, progress_callback=None):
         try:
-             # self.client.images.build returns (image, logs)
-             image, logs = self.client.images.build(fileobj=f, tag=tag_name, rm=True)
-             return tag_name
-        except Exception as e:
-             # Print logs for debugging if build fails
-             if logs:
-                 print("Build Logs:", [l.get('stream', '') for l in logs])
-             raise RuntimeError(f"Build failed: {e}")
+            self.client.images.get(image)
+        except NotFound:
+            if progress_callback:
+                progress_callback(f"Image {image} not found. Starting download...")
+                self._pull_with_progress(image, progress_callback)
+            else:
+                print(f"Pulling {image}...")
+                self.client.images.pull(image)
 
-    def _parse_timer(self, timer_str):
-        """Returns unix timestamp for expiry."""
-        import time
-        import re
-        
-        now = time.time()
-        if not timer_str:
-            return now # expires immediately?
-            
-        # Parse 30s, 1h, 1d
-        m = re.match(r"(\d+)([shd])", timer_str)
-        if not m:
-            return now
-            
-        val = int(m.group(1))
-        unit = m.group(2)
-        
-        seconds = 0
-        if unit == 's': seconds = val
-        elif unit == 'h': seconds = val * 3600
-        elif unit == 'd': seconds = val * 86400
-        
-        return now + seconds
+    def _get_architecture(self):
+        machine = platform.machine().lower()
+        if machine in ['aarch64', 'arm64']:
+            return 'arm64v8'
+        return 'amd64'
+
+    def build_custom_image(self, base_image, base_tag, username, progress_callback=None) -> str:
+        """Builds a layer on top of base_image that renames 'abc' to username. Returns the new tag."""
+        dockerfile = build_custom_dockerfile(base_image, username)
+        tag_name = f"vaultos-custom-{username}:{base_tag}"
+        if progress_callback:
+            progress_callback(f"Building custom image {tag_name}...")
+        try:
+            self.client.images.build(fileobj=io.BytesIO(dockerfile.encode('utf-8')), tag=tag_name, rm=True)
+            return tag_name
+        except docker.errors.BuildError as e:
+            log = "".join(chunk.get('stream', '') for chunk in (e.build_log or []))
+            print("Build Logs:", log)
+            raise RuntimeError(f"Build failed: {e}")
+        except Exception as e:
+            raise RuntimeError(f"Build failed: {e}")
 
     def get_and_prune_containers(self):
-        """Checks for expired containers, removes them, and returns the list of active vaultOS containers."""
-        import time
-        try:
-            # We fetch all containers once
-            # Optimize: Maybe filters={'label': ['app=vaultOS']}?
-            # But we also filter by name prefix for legacy/robustness.
-            # Let's stick to python filter for now, but fetching 'all' is expensive.
-            # Improvement: Use docker filters if possible.
-            # self.client.containers.list(all=True, filters={"label": "app=vaultOS"}) 
-            # + another call for names?
-            # For now, let's keep Python logic but do it in one pass.
-            
-            all_containers = self.list_containers()
-            active_containers = []
-            now = time.time()
-            
-            for c in all_containers:
-                expiry = c.labels.get('vaultos.expires')
-                if expiry:
-                    if now > float(expiry):
-                        print(f"Container {c.name} expired. Removing.")
-                        try:
-                            c.remove(force=True)
-                        except: 
-                            pass # Already gone?
-                        continue # Don't add to active list
-                
-                active_containers.append(c)
-                
-            return active_containers
-        except Exception as e:
-            print(f"Error checking expired: {e}")
-            return []
+        """Removes expired containers and returns the remaining VaultOS containers."""
+        active_containers = []
+        now = time.time()
+        for c in self.list_containers():
+            expiry = c.labels.get(LABEL_EXPIRES)
+            if expiry:
+                try:
+                    expired = now > float(expiry)
+                except ValueError:
+                    expired = False
+                if expired:
+                    try:
+                        c.remove(force=True)
+                    except NotFound:
+                        pass
+                    except Exception as e:
+                        print(f"Failed to remove expired container {c.name}: {e}")
+                        active_containers.append(c)
+                    continue
+            active_containers.append(c)
+        return active_containers
 
     def start_container(self, container_id: str):
         try:
-            container = self.client.containers.get(container_id)
-            container.start()
+            self.client.containers.get(container_id).start()
         except Exception as e:
             raise RuntimeError(f"Failed to start container: {e}")
 
     def stop_container(self, container_id: str):
         try:
-            container = self.client.containers.get(container_id)
-            container.stop()
+            self.client.containers.get(container_id).stop()
         except Exception as e:
             raise RuntimeError(f"Failed to stop container: {e}")
 
     def delete_container(self, container_id: str):
         try:
-            container = self.client.containers.get(container_id)
-            container.remove(force=True) # Force remove to handle running containers if needed, or just remove stopped
+            self.client.containers.get(container_id).remove(force=True)
         except Exception as e:
             raise RuntimeError(f"Failed to delete container: {e}")
 
     def _pull_with_progress(self, image_name, callback):
-        import json
+        # rsplit so registries with a port (host:5000/repo:tag) parse correctly
+        repo, sep, tag = image_name.rpartition(":")
+        if not sep or "/" in tag:
+            repo, tag = image_name, "latest"
         try:
-             # Parse repo/tag
-             if ":" in image_name:
-                 repo, tag = image_name.split(":")
-             else:
-                 repo, tag = image_name, "latest"
-                 
-             stream = self.client.api.pull(repo, tag=tag, stream=True, decode=True)
-             for chunk in stream:
-                 # Chunk is a dict like {'status': 'Downloading', 'progressDetail': {'current': 123, 'total': 456}, 'id': '...'}
-                 # We simply want to show the current Status + potentially 'id'
-                 status = chunk.get('status', '')
-                 cid = chunk.get('id', '')
-                 progress = chunk.get('progress', '')
-                 
-                 msg = f"{status}"
-                 if cid:
-                     msg += f" [{cid}]"
-                 if progress:
-                     msg += f" {progress}"
-                     
-                 callback(msg)
+            for chunk in self.client.api.pull(repo, tag=tag, stream=True, decode=True):
+                if chunk.get('error'):
+                    raise RuntimeError(chunk['error'])
+                msg = chunk.get('status', '')
+                if chunk.get('id'):
+                    msg += f" [{chunk['id']}]"
+                if chunk.get('progress'):
+                    msg += f" {chunk['progress']}"
+                callback(msg)
         except Exception as e:
             callback(f"Download failed: {e}")
-            raise e
+            raise
 
-    def get_system_info(self):
-        """Returns tuple: (engine_version, kv_stats_dict)"""
+    def get_system_info(self, containers=None):
+        """Engine info plus VaultOS container counts. Pass `containers` to avoid another Docker call."""
         try:
-            ver = self.client.version()
-            engine_ver = ver.get('Version', 'Unknown')
-            # client pkg version is hard to get from SDK directly, usually just docker sdk version or API version
-            api_ver = ver.get('ApiVersion', 'Unknown')
-            
-            # Recalculate stats based on ALL containers, not just vaultOS? 
-            # User asked for "total(running/stop)". 
-            # Assuming this means global docker stats or just vaultOS?
-            # "Docker connected... status total" implies global or app-specific. 
-            # Let's return counts for vaultOS containers specifically as that looks cleaner for this app.
-            
-            containers = self.list_containers()
-            total = len(containers)
+            if containers is None:
+                containers = self.list_containers()
             running = sum(1 for c in containers if c.status == 'running')
-            stopped = sum(1 for c in containers if c.status != 'running')
-            
             return {
-                'engine_version': engine_ver,
-                'api_version': api_ver,
-                'total': total,
+                'engine_version': self.engine_version,
+                'api_version': self.api_version,
+                'total': len(containers),
                 'running': running,
-                'stopped': stopped,
+                'stopped': len(containers) - running,
                 'connected': True
             }
         except Exception:
@@ -357,8 +294,8 @@ class DockerManager:
                 'connected': False
             }
 
+
 if __name__ == "__main__":
-    # fast verification
     try:
         dm = DockerManager()
         print("Docker connected successfully.")

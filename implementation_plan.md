@@ -12,11 +12,11 @@ VaultOS is a Terminal User Interface (TUI) application designed to manage Docker
 
 ### 1. Dashboard & UI
 - [x] **Responsive Grid**: Dynamic column sizing based on terminal width with vertical separator lines.
-- [x] **Real-time Updates**: Auto-refreshing container list (1s interval) with threaded background polling to prevent UI freezes.
+- [x] **Real-time Updates**: Docker polled every 3s, local countdown every 1s, with threaded background polling to prevent UI freezes.
 - [x] **Information Display**:
     - Container ID, Name, Status.
     - OS & Desktop Environment Detection (parsed from image tags).
-    - Host Port mapping (Standardized to internal port 3000).
+    - Host Port mapping (container HTTPS port 3001).
     - Expiration Countdown (DD:HH:MM:SS) for ephemeral containers.
 - [x] **Styling**: Custom "VaultOS" branding, distinct button styles (Primary, Success, Warning, Error), and standardized sizing.
 - [x] **About Modal**: Pop-up with developer and project information.
@@ -29,7 +29,7 @@ VaultOS is a Terminal User Interface (TUI) application designed to manage Docker
 ### 3. Container Creation Wizard
 - [x] **Multi-Step Flow**:
     1.  **Basics**: Name, Port, Mode Selection (Default, Persistent, Ephemeral).
-    2.  **Details**: OS (Alpine, Ubuntu, Arch, etc.) and Desktop (XFCE, KDE, i3, MATE) selection.
+    2.  **Details**: OS (Alpine, Arch, Debian, Fedora, Ubuntu) and Desktop (XFCE, KDE, i3, MATE) selection.
     3.  **Advanced**: (Conditional) Username and Home Directory mapping.
 - [x] **Modes**:
     -   **Default**: Standard ephemeral container.

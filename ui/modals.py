@@ -3,7 +3,11 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, Label, Input, RadioSet, RadioButton, Select, Checkbox
 from textual.screen import ModalScreen
 from textual import on
-from config import OS_OPTIONS, OS_DESKTOP_MAP, get_desktop_label
+import sys
+from config import (
+    OS_OPTIONS, OS_DESKTOP_MAP, get_desktop_label,
+    parse_timer_seconds, validate_port, validate_username,
+)
 
 class AboutModal(ModalScreen):
     """Modal to show about information."""
@@ -161,6 +165,7 @@ class CreateContainerModal(ModalScreen):
                 
                 yield Label("Port (Local)")
                 yield Input(placeholder="3001", id="port", type="integer")
+                yield Label("Open at https://localhost:<port> (self-signed certificate)")
                 
                 yield Label("Mode")
                 with RadioSet(id="mode_select"):
@@ -178,13 +183,12 @@ class CreateContainerModal(ModalScreen):
                 
                 # Ephemeral Fields
                 with Vertical(id="ephemeral_fields", classes="hidden"):
-                    yield Label("Timer (e.g. 30s, 1h):")
+                    yield Label("Timer (e.g. 30s, 15m, 2h, 1d):")
                     yield Input(placeholder="30s", id="timer")
 
                 # Persistent Fields
                 with Vertical(id="persistent_fields", classes="hidden"):
                     yield Label("Volume Path (Host):")
-                    import sys
                     vol_ph = "C:/data/config" if sys.platform == "win32" else "/data/config"
                     yield Input(placeholder=vol_ph, id="volume_path")
                     yield Checkbox("Enable Advanced Options", id="chk_advanced")
@@ -193,7 +197,7 @@ class CreateContainerModal(ModalScreen):
             with Vertical(id="step_3", classes="step-container hidden"):
                 yield Label("Advanced Configuration")
                 yield Label("Username:")
-                yield Input(placeholder="customUser", id="adv_user")
+                yield Input(placeholder="devuser", id="adv_user")
                 yield Label("Home Directory Map (Host):")
                 home_ph = "C:/data/home" if sys.platform == "win32" else "/data/home"
                 yield Input(placeholder=home_ph, id="adv_home")
@@ -276,6 +280,11 @@ class CreateContainerModal(ModalScreen):
             if not name or not port:
                 self.notify("Name and Port are required!", severity="error")
                 return False
+            try:
+                validate_port(port)
+            except ValueError as e:
+                self.notify(str(e), severity="error")
+                return False
         
         elif self.current_step == 2:
             os_val = self.query_one("#os_select", Select).value
@@ -287,8 +296,13 @@ class CreateContainerModal(ModalScreen):
             if self.mode == "ephemeral":
                 timer = self.query_one("#timer", Input).value
                 if not timer:
-                     self.notify("Timer is required!", severity="error")
-                     return False
+                    self.notify("Timer is required!", severity="error")
+                    return False
+                try:
+                    parse_timer_seconds(timer)
+                except ValueError as e:
+                    self.notify(str(e), severity="error")
+                    return False
             
             if self.mode == "persistent":
                 vol = self.query_one("#volume_path", Input).value
@@ -300,8 +314,13 @@ class CreateContainerModal(ModalScreen):
             user = self.query_one("#adv_user", Input).value
             home = self.query_one("#adv_home", Input).value
             if not user or not home:
-                 self.notify("Username and Home Path are required!", severity="error")
-                 return False
+                self.notify("Username and Home Path are required!", severity="error")
+                return False
+            try:
+                validate_username(user)
+            except ValueError as e:
+                self.notify(str(e), severity="error")
+                return False
                  
         return True
 
@@ -354,8 +373,8 @@ class CreateContainerModal(ModalScreen):
                     else:
                         btn_next.disabled = True
                         btn_create.disabled = False
-                except:
-                    # Safegaurd if widget not ready
+                except Exception:
+                    # Safeguard if widget not ready
                     pass
         
         elif self.current_step == 3:

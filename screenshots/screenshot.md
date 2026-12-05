@@ -60,10 +60,10 @@ Only available in Persistent mode with "Advanced Options" checked.
 
 ## Desktop Access
 
-### In-Browser Session (`browser.png`)
+### In-Browser Session (`Browser.png`)
 Once the container is running:
 - **WebTop Interface**: Access the full Linux GUI directly from your browser (e.g., Chrome, Firefox).
 - **Features**: Includes clipboard sharing, sound support (depending on image), and responsive resizing.
-- **URL**: Accessible at `http://localhost:<PORT>`.
+- **URL**: Accessible at `https://localhost:<PORT>`.
 
-![Browser Desktop](browser.png)
+![Browser Desktop](Browser.png)
