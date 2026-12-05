@@ -18,6 +18,7 @@ from config import (
     LABEL_APP_VALUE,
     LABEL_DESKTOP,
     LABEL_EXPIRES,
+    LABEL_HARDENED,
     LABEL_NETWORK,
     LABEL_OS,
     LABEL_PORT,
@@ -146,6 +147,10 @@ CUSTOM_IMAGE_PREFIX = "vaultos-custom-"
 def is_vaultos_tag(tag):
     """Tags VaultOS manages: webtop base images and its custom-user builds."""
     return tag.startswith(WEBTOP_REPO + ":") or tag.startswith(CUSTOM_IMAGE_PREFIX)
+
+
+def is_hardened(container):
+    return (container.labels or {}).get(LABEL_HARDENED) == "true"
 
 
 def has_persistent_data(container):
@@ -278,6 +283,12 @@ class DockerManager:
                 environment['PASSWORD'] = web_password
                 if web_user:
                     environment['CUSTOM_USER'] = web_user
+
+            if config.get('harden'):
+                # webtop: disables sudo, terminals, "open with" tools, file transfers
+                # and the browser command runner for the desktop user.
+                environment['HARDEN_DESKTOP'] = 'true'
+                labels[LABEL_HARDENED] = 'true'
 
             labels[LABEL_NETWORK] = network
             labels[LABEL_PORT] = str(port)

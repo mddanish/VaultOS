@@ -4,7 +4,7 @@ from textual.widgets import Header, Footer, DataTable, Button, Static
 from textual import on, work
 from docker_manager import (
     DockerManager, build_shell_command, get_host_port, get_network_mode, get_os_desktop, get_shell_user,
-    has_persistent_data,
+    has_persistent_data, is_hardened,
 )
 from config import format_os_label, format_desktop_label, format_bytes
 from ui.modals import DownloadProgressModal, CreateContainerModal, AboutModal, ConfirmModal, ExpiryModal
@@ -237,7 +237,7 @@ class VaultOSApp(App):
                 }
                 st = self.stats.get(c.id) if c.status == "running" else None
                 values = [
-                    c.short_id, c.name, c.status,
+                    c.short_id, f"{c.name} (hardened)" if is_hardened(c) else c.name, c.status,
                     format_os_label(os_name), format_desktop_label(desktop),
                     f"{port} host" if get_network_mode(c) == "host" else port,
                     format_cpu(st), format_mem(st), format_remaining(expiry, now),
