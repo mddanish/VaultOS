@@ -8,6 +8,7 @@ runners have one). They are skipped only when no daemon can be reached.
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -66,6 +67,25 @@ class TestDockerIntegration(unittest.TestCase):
                 self.assertIn(container.status, ("created", "running"))
             finally:
                 DM.delete_container(cid)
+
+    def test_log_stream(self):
+        cid = DM.create_container({'name': 'test-logs', 'port': 4004, 'type': 'default'})
+        stream = DM.open_log_stream(cid, tail=50)
+        received = []
+
+        def read():
+            for chunk in stream:
+                received.append(chunk)
+                break
+
+        reader = threading.Thread(target=read, daemon=True)
+        try:
+            reader.start()
+            reader.join(60)
+            self.assertTrue(received, "No log output within 60s")
+        finally:
+            stream.close()
+            DM.delete_container(cid)
 
 
 if __name__ == "__main__":

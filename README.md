@@ -113,6 +113,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
     *   `c`: Create New Container
     *   `o`: Open selected desktop in browser
     *   `e`: Change expiry (new time left, or Never Expire)
+    *   `l`: View logs of selected container (follows new lines; `f` toggles follow, `Esc` closes)
     *   `d`: Delete selected container (asks for confirmation)
     *   `r`: Refresh List
     *   `q`: Quit
@@ -190,7 +191,7 @@ VaultOS maps your port to the container's HTTPS port `3001`. The certificate is 
 *   [x] Live CPU / memory usage per container.
 *   [x] Open in browser, change expiry, confirm delete.
 *   [x] Desktop login and per-container resource limits.
-*   [ ] Live Log Viewer within the TUI.
+*   [x] Live Log Viewer within the TUI.
 *   [ ] Direct Shell Access (`exec`) from the dashboard.
 *   [ ] Network Configuration (Bridge/Host mode toggles).
 

@@ -332,6 +332,17 @@ class DockerManager:
         except Exception as e:
             raise RuntimeError(f"Failed to delete container: {e}")
 
+    def open_log_stream(self, container_id: str, tail: int = 500):
+        """
+        Returns a stream of log chunks (bytes): the last `tail` lines, then new
+        lines as they come. Call .close() on it to stop following.
+        """
+        try:
+            container = self.client.containers.get(container_id)
+            return container.logs(stream=True, follow=True, tail=tail, timestamps=False)
+        except Exception as e:
+            raise RuntimeError(f"Failed to read logs: {e}")
+
     def _pull_with_progress(self, image_name, callback):
         # rsplit so registries with a port (host:5000/repo:tag) parse correctly
         repo, sep, tag = image_name.rpartition(":")
