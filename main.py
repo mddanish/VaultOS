@@ -13,6 +13,7 @@ from ui.images import ImagesModal
 from templates import TemplateStore
 import asyncio
 import shutil
+import sys
 import subprocess
 import time
 import webbrowser
@@ -516,6 +517,9 @@ class VaultOSApp(App):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "web":
+        from web.cli import run
+        sys.exit(run(sys.argv[2:]))
     VaultOSApp().run()
 
 
