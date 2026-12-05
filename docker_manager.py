@@ -140,6 +140,14 @@ def build_shell_command(container_id, user=None):
     return cmd + [container_id, "sh", "-c", SHELL_SCRIPT]
 
 
+CUSTOM_IMAGE_PREFIX = "vaultos-custom-"
+
+
+def is_vaultos_tag(tag):
+    """Tags VaultOS manages: webtop base images and its custom-user builds."""
+    return tag.startswith(WEBTOP_REPO + ":") or tag.startswith(CUSTOM_IMAGE_PREFIX)
+
+
 def has_persistent_data(container):
     """True if the container has a host folder mounted (persistent mode)."""
     return any(m.get("Type") == "bind" for m in container.attrs.get("Mounts") or [])
@@ -379,6 +387,56 @@ class DockerManager:
             self.client.containers.get(container_id).remove(force=True)
         except Exception as e:
             raise RuntimeError(f"Failed to delete container: {e}")
+
+    def list_images(self):
+        """
+        VaultOS-related images, newest first, as dicts:
+        {id, tags (VaultOS tags only), size, created, in_use (by any container)}.
+        """
+        # Any container counts, not only VaultOS ones. Sparse listings carry "ImageID".
+        used = {c.attrs.get("ImageID") for c in self.client.containers.list(all=True, sparse=True)}
+        result = []
+        for image in self.client.images.list():
+            tags = sorted(t for t in image.tags if is_vaultos_tag(t))
+            if not tags:
+                continue
+            result.append({
+                "id": image.id,
+                "tags": tags,
+                "size": image.attrs.get("Size", 0),
+                "created": image.attrs.get("Created", ""),
+                "in_use": image.id in used,
+            })
+        result.sort(key=lambda i: i["created"], reverse=True)
+        return result
+
+    def remove_image(self, image):
+        """
+        Removes VaultOS's tags from an image (list_images entry). Docker deletes the
+        image when no tags are left; tags added by others are kept. Refuses images in use.
+        """
+        if image["in_use"]:
+            raise RuntimeError(f"{image['tags'][0]} is used by a container.")
+        for tag in image["tags"]:
+            try:
+                self.client.images.remove(tag)
+            except NotFound:
+                pass
+            except Exception as e:
+                raise RuntimeError(f"Failed to remove {tag}: {e}")
+
+    def remove_unused_images(self):
+        """Removes every VaultOS image no container uses. Returns (removed tags, errors)."""
+        removed, errors = [], []
+        for image in self.list_images():
+            if image["in_use"]:
+                continue
+            try:
+                self.remove_image(image)
+                removed.extend(image["tags"])
+            except RuntimeError as e:
+                errors.append(str(e))
+        return removed, errors
 
     def open_log_stream(self, container_id: str, tail: int = 500):
         """
