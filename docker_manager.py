@@ -1,14 +1,18 @@
 import io
+import os
 import platform
 import socket
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import docker
 from docker.errors import NotFound
 
 from config import (
     CONTAINER_PORT,
+    DEFAULT_CPUS,
+    DEFAULT_MEMORY_GB,
     LABEL_APP,
     LABEL_APP_VALUE,
     LABEL_DESKTOP,
@@ -19,9 +23,13 @@ from config import (
     image_tag_for,
     parse_os_desktop_from_tag,
     parse_timer_seconds,
+    validate_cpus,
+    validate_memory_gb,
     validate_port,
     validate_username,
+    validate_web_login,
 )
+from expiry_store import ExpiryStore
 
 NAME_PREFIX = "vaultos-"
 
@@ -34,8 +42,8 @@ def build_custom_dockerfile(base_image, username):
     the same as the stock 'abc' user.
     """
     validate_username(username)
-    is_alpine = base_image.endswith(":latest") or "-alpine-" in base_image
-    install = "apk add --no-cache sudo shadow bash && " if is_alpine else ""
+    # Detect the distro at build time: tags do not reliably say which base an image uses.
+    install = "if command -v apk >/dev/null 2>&1; then apk add --no-cache sudo shadow bash; fi && "
     return f"""
 FROM {base_image}
 ENV USER={username}
@@ -76,6 +84,33 @@ def get_host_port(container):
     return "N/A"
 
 
+def compute_stats(raw):
+    """
+    (cpu_percent, mem_used_bytes, mem_limit_bytes) from a Docker stats sample,
+    or None when the sample has no usable data (e.g. container just stopped).
+    """
+    try:
+        cpu, pre = raw["cpu_stats"], raw.get("precpu_stats") or {}
+        cpu_delta = cpu["cpu_usage"]["total_usage"] - pre.get("cpu_usage", {}).get("total_usage", 0)
+        sys_delta = cpu.get("system_cpu_usage", 0) - pre.get("system_cpu_usage", 0)
+        online = cpu.get("online_cpus") or len(cpu["cpu_usage"].get("percpu_usage") or []) or 1
+        cpu_pct = (cpu_delta / sys_delta) * online * 100.0 if sys_delta > 0 and cpu_delta >= 0 else 0.0
+
+        mem = raw["memory_stats"]
+        detail = mem.get("stats") or {}
+        # Same as `docker stats`: exclude page cache (cgroup v2: inactive_file, v1: total_inactive_file)
+        cache = detail.get("inactive_file", detail.get("total_inactive_file", 0))
+        used = max(mem["usage"] - cache, 0)
+        return cpu_pct, used, mem.get("limit", 0)
+    except (KeyError, TypeError):
+        return None
+
+
+def has_persistent_data(container):
+    """True if the container has a host folder mounted (persistent mode)."""
+    return any(m.get("Type") == "bind" for m in container.attrs.get("Mounts") or [])
+
+
 def get_os_desktop(container):
     """(os, desktop) from VaultOS labels, falling back to the image tag."""
     labels = container.labels or {}
@@ -94,6 +129,32 @@ class DockerManager:
             raise RuntimeError(f"Could not connect to Docker Daemon: {e}")
         self.engine_version = ver.get('Version', 'Unknown')
         self.api_version = ver.get('ApiVersion', 'Unknown')
+        self.expiry_store = ExpiryStore()
+
+    def effective_expiry(self, container):
+        """Expiry timestamp (local override first, then label), or None."""
+        return self.expiry_store.effective(container.id, (container.labels or {}).get(LABEL_EXPIRES))
+
+    def set_expiry(self, container_id, seconds_from_now):
+        """Sets expiry to now + seconds, or removes it when seconds_from_now is None."""
+        expiry = time.time() + seconds_from_now if seconds_from_now is not None else None
+        self.expiry_store.set(container_id, expiry)
+        return expiry
+
+    def get_stats(self, containers):
+        """{container_id: (cpu_pct, mem_used, mem_limit)} for running containers. Slow; call off the UI thread."""
+        running = [c for c in containers if c.status == 'running']
+        if not running:
+            return {}
+
+        def one(c):
+            try:
+                return c.id, compute_stats(c.stats(stream=False))
+            except Exception:
+                return c.id, None
+
+        with ThreadPoolExecutor(max_workers=min(8, len(running))) as pool:
+            return {cid: st for cid, st in pool.map(one, running) if st is not None}
 
     def list_containers(self):
         """Returns VaultOS containers (by label or by name prefix)."""
@@ -134,10 +195,16 @@ class DockerManager:
             image_tag = image_tag_for(os_name, desktop, self._get_architecture())
             base_image = f"{WEBTOP_REPO}:{image_tag}"
 
-            # 2. Labels (validate timer before any slow pull/build)
+            # 2. Labels. Validate the timer now, but start the clock only when the
+            #    container starts (pull/build can take longer than the timer).
             labels = {LABEL_APP: LABEL_APP_VALUE, LABEL_OS: os_name, LABEL_DESKTOP: desktop}
+            timer_seconds = None
             if mode == 'ephemeral' and config.get('timer'):
-                labels[LABEL_EXPIRES] = str(time.time() + parse_timer_seconds(config.get('timer')))
+                timer_seconds = parse_timer_seconds(config.get('timer'))
+
+            cpus = validate_cpus(config.get('cpus', DEFAULT_CPUS), os.cpu_count())
+            memory_gb = validate_memory_gb(config.get('memory_gb', DEFAULT_MEMORY_GB))
+            web_user, web_password = validate_web_login(config.get('web_user'), config.get('web_password'))
 
             username = None
             if mode == 'persistent' and config.get('advanced') and config.get('username'):
@@ -159,19 +226,33 @@ class DockerManager:
                 if username and config.get('homedir'):
                     volumes[config.get('homedir')] = {'bind': f'/home/{username}', 'mode': 'rw'}
 
+            environment = {'PUID': '1000', 'PGID': '1000', 'TZ': 'Etc/UTC'}
+            if web_password:
+                # webtop HTTP basic auth; CUSTOM_USER defaults to 'abc' when not given
+                environment['PASSWORD'] = web_password
+                if web_user:
+                    environment['CUSTOM_USER'] = web_user
+
+            if timer_seconds is not None:
+                labels[LABEL_EXPIRES] = str(time.time() + timer_seconds)
+
             container = self.client.containers.run(
                 final_image,
                 name=name,
                 ports={CONTAINER_PORT: port},
                 labels=labels,
-                environment={'PUID': '1000', 'PGID': '1000', 'TZ': 'Etc/UTC'},
+                environment=environment,
                 detach=True,
                 shm_size="1gb",
-                mem_limit="1g",        # Limit RAM to 1GB
-                nano_cpus=2000000000,  # Limit CPU to 2 Cores
+                mem_limit=int(memory_gb * 1024 ** 3),
+                nano_cpus=int(cpus * 1e9),
                 restart_policy={"Name": "unless-stopped"} if mode != 'ephemeral' else None,
                 volumes=volumes
             )
+            if timer_seconds is not None:
+                # Create + start can take seconds (layer unpack). Start the clock once the
+                # container runs; the label stays as a fallback for other machines.
+                self.expiry_store.set(container.id, time.time() + timer_seconds)
             return container.id
 
         except Exception as e:
@@ -214,14 +295,11 @@ class DockerManager:
         """Removes expired containers and returns the remaining VaultOS containers."""
         active_containers = []
         now = time.time()
-        for c in self.list_containers():
-            expiry = c.labels.get(LABEL_EXPIRES)
-            if expiry:
-                try:
-                    expired = now > float(expiry)
-                except ValueError:
-                    expired = False
-                if expired:
+        containers = self.list_containers()
+        for c in containers:
+            expiry = self.effective_expiry(c)
+            if expiry is not None:
+                if now > expiry:
                     try:
                         c.remove(force=True)
                     except NotFound:
@@ -231,6 +309,9 @@ class DockerManager:
                         active_containers.append(c)
                     continue
             active_containers.append(c)
+        if containers:
+            # Drop overrides for containers that are gone (only when listing worked)
+            self.expiry_store.forget(self.expiry_store.known_ids() - {c.id for c in active_containers})
         return active_containers
 
     def start_container(self, container_id: str):

@@ -81,15 +81,16 @@ class TestContainerHelpers(unittest.TestCase):
 
 
 class TestCustomDockerfile(unittest.TestCase):
-    def test_alpine_installs_tools(self):
+    def test_locked_password(self):
         df = build_custom_dockerfile("lscr.io/linuxserver/webtop:latest", "dev")
-        self.assertIn("apk add", df)
         self.assertIn("passwd -l dev", df)
         self.assertNotIn("chpasswd", df)
 
-    def test_non_alpine(self):
-        df = build_custom_dockerfile("lscr.io/linuxserver/webtop:amd64-ubuntu-xfce", "dev")
-        self.assertNotIn("apk add", df)
+    def test_apk_only_when_present(self):
+        # The base distro is detected at build time, not from the tag
+        for image in ["lscr.io/linuxserver/webtop:latest", "lscr.io/linuxserver/webtop:amd64-ubuntu-xfce"]:
+            df = build_custom_dockerfile(image, "dev")
+            self.assertIn("if command -v apk >/dev/null 2>&1; then apk add", df)
 
     def test_rejects_unsafe_username(self):
         with self.assertRaises(ValueError):

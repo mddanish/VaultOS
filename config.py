@@ -107,3 +107,58 @@ def format_os_label(os_name):
 
 def format_desktop_label(desktop):
     return get_desktop_label(desktop) if desktop and desktop != "N/A" else "N/A"
+
+
+DEFAULT_CPUS = 2
+DEFAULT_MEMORY_GB = 1
+
+WEB_USER_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+
+
+def validate_cpus(value, host_cpus=None):
+    """Returns CPU cores as float. Raises ValueError if <= 0 or above host_cpus."""
+    try:
+        cpus = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"Invalid CPU value '{value}'.")
+    if cpus <= 0:
+        raise ValueError("CPU cores must be greater than zero.")
+    if host_cpus and cpus > host_cpus:
+        raise ValueError(f"CPU cores ({cpus:g}) exceed host cores ({host_cpus}).")
+    return cpus
+
+
+def validate_memory_gb(value):
+    """Returns memory in GB as float. Raises ValueError if below 0.5."""
+    try:
+        gb = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"Invalid memory value '{value}'.")
+    if gb < 0.5:
+        raise ValueError("Memory must be at least 0.5 GB.")
+    return gb
+
+
+def validate_web_login(user, password):
+    """
+    Checks the optional webtop HTTP login. Returns (user, password); empty strings
+    mean no login. A user without a password is rejected (webtop ignores it).
+    """
+    user = (user or "").strip()
+    password = password or ""
+    if user and not WEB_USER_PATTERN.match(user):
+        raise ValueError("Invalid login user. Use letters, digits, '.', '_' or '-' (max 32).")
+    if user and not password:
+        raise ValueError("Login user needs a password.")
+    if password and len(password) < 8:
+        raise ValueError("Password must be at least 8 characters.")
+    return user, password
+
+
+def format_bytes(n):
+    """1536 -> '1.5K', 1073741824 -> '1.0G'."""
+    value = float(n)
+    for unit in ("B", "K", "M", "G", "T"):
+        if value < 1024 or unit == "T":
+            return f"{value:.0f}{unit}" if unit == "B" else f"{value:.1f}{unit}"
+        value /= 1024
