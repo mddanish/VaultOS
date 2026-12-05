@@ -31,6 +31,8 @@ LABEL_APP_VALUE = "vaultOS"
 LABEL_EXPIRES = "vaultos.expires"
 LABEL_OS = "vaultos.os"
 LABEL_DESKTOP = "vaultos.desktop"
+LABEL_USER = "vaultos.user"
+DEFAULT_DESKTOP_USER = "abc"
 
 TIMER_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 TIMER_PATTERN = re.compile(r"^\s*(\d+)\s*([smhd])\s*$", re.IGNORECASE)

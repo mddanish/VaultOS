@@ -7,6 +7,7 @@ runners have one). They are skipped only when no daemon can be reached.
 """
 import os
 import sys
+import subprocess
 import tempfile
 import threading
 import time
@@ -14,7 +15,7 @@ import unittest
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from docker_manager import DockerManager  # noqa: E402
+from docker_manager import DockerManager, build_shell_command  # noqa: E402
 
 
 def _connect():
@@ -65,6 +66,8 @@ class TestDockerIntegration(unittest.TestCase):
             try:
                 container = DM.client.containers.get(cid)
                 self.assertIn(container.status, ("created", "running"))
+                self.assertEqual(container.labels.get("vaultos.user"), "testuser")
+                self.assertEqual(self._shell_whoami(cid, "testuser")[0], "testuser")
             finally:
                 DM.delete_container(cid)
 
@@ -85,6 +88,24 @@ class TestDockerIntegration(unittest.TestCase):
             self.assertTrue(received, "No log output within 60s")
         finally:
             stream.close()
+            DM.delete_container(cid)
+
+    def _shell_whoami(self, cid, user):
+        # Same command the dashboard runs, without a TTY, fed from stdin
+        cmd = [part for part in build_shell_command(cid, user) if part != "-it"]
+        cmd.insert(2, "-i")
+        out = subprocess.run(cmd, input="whoami; pwd; exit\n", capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout.split()
+
+    def test_shell_default_user(self):
+        cid = DM.create_container({'name': 'test-shell', 'port': 4006, 'type': 'default'})
+        try:
+            container = DM.client.containers.get(cid)
+            self.assertEqual(container.labels.get("vaultos.user"), "abc")
+            self.assertEqual(self._shell_whoami(cid, "abc"), ["abc", "/config"])
+            self.assertEqual(self._shell_whoami(cid, None)[0], "root")
+        finally:
             DM.delete_container(cid)
 
 

@@ -2,18 +2,28 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Header, Footer, DataTable, Button, Static
 from textual import on, work
-from docker_manager import DockerManager, get_host_port, get_os_desktop, has_persistent_data
+from docker_manager import (
+    DockerManager, build_shell_command, get_host_port, get_os_desktop, get_shell_user, has_persistent_data,
+)
 from config import format_os_label, format_desktop_label, format_bytes
 from ui.modals import DownloadProgressModal, CreateContainerModal, AboutModal, ConfirmModal, ExpiryModal
 from ui.logs import LogViewerModal
 import asyncio
+import shutil
+import subprocess
 import time
 import webbrowser
+
+from textual.app import SuspendNotSupported
 
 POLL_INTERVAL = 3   # seconds between Docker polls (also prunes expired containers)
 STATS_INTERVAL = 5  # seconds between CPU/memory samples
 
 SEP = "│"
+
+# docker exec's own failure codes (daemon error, cannot run, not found). Other codes
+# are the shell's last command status and are not errors of VaultOS.
+DOCKER_EXEC_ERRORS = (125, 126, 127)
 
 # (header, key, fixed width). Name (None) takes the remaining width.
 COLUMNS = [
@@ -86,7 +96,7 @@ class VaultOSApp(App):
         height: 1;
         border: none;
         padding: 0;
-        width: 10;
+        width: 9;
         content-align: center middle;
     }
     #btn_refresh {
@@ -101,6 +111,8 @@ class VaultOSApp(App):
         ("o", "open_browser", "Open"),
         ("e", "edit_expiry", "Expiry"),
         ("l", "show_logs", "Logs"),
+        ("s", "open_shell", "Shell"),
+        ("S", "open_root_shell", "Root Shell"),
         ("d", "delete_container", "Delete"),
         ("?", "show_about", "About"),
     ]
@@ -212,6 +224,8 @@ class VaultOSApp(App):
                 port = get_host_port(c)
                 self.rows[c.id] = {
                     "name": c.name,
+                    "status": c.status,
+                    "user": get_shell_user(c),
                     "port": port,
                     "expiry": expiry,
                     "persistent": has_persistent_data(c),
@@ -361,6 +375,45 @@ class VaultOSApp(App):
             return
         self.push_screen(LogViewerModal(self.manager, cid, row["name"]))
 
+    # ---------- shell ----------
+
+    @on(Button.Pressed, "#btn_shell")
+    def on_shell_btn(self):
+        self.action_open_shell()
+
+    def action_open_shell(self):
+        self._open_shell(as_root=False)
+
+    def action_open_root_shell(self):
+        self._open_shell(as_root=True)
+
+    def _open_shell(self, as_root):
+        cid, row = self._selected()
+        if not cid:
+            return
+        if row["status"] != "running":
+            self.notify("Start the container before opening a shell.", severity="warning")
+            return
+        if not shutil.which("docker"):
+            self.notify("The 'docker' command was not found on PATH.", severity="error")
+            return
+        user = None if as_root else row["user"]
+        cmd = build_shell_command(cid, user)
+        try:
+            with self.suspend():
+                print(f"VaultOS: shell in {row['name']} as {user or 'root'}. Type 'exit' to return.\n")
+                code = subprocess.call(cmd)
+        except SuspendNotSupported:
+            self.notify("This terminal cannot hand over control. Run: " + " ".join(cmd[:-2]) + " sh",
+                        severity="error", timeout=15)
+            return
+        except Exception as e:
+            self.notify(f"Shell failed: {e}", severity="error")
+            return
+        if code in DOCKER_EXEC_ERRORS:
+            self.notify(f"docker exec failed (exit code {code}).", severity="error")
+        self.action_refresh_list()
+
     # ---------- expiry ----------
 
     @on(Button.Pressed, "#btn_expiry")
@@ -437,6 +490,7 @@ class VaultOSApp(App):
                 yield Button("Stop", variant="warning", id="btn_stop")
                 yield Button("Open", id="btn_open")
                 yield Button("Logs", id="btn_logs")
+                yield Button("Shell", id="btn_shell")
                 yield Button("Expiry", id="btn_expiry")
                 yield Button("Delete", variant="error", id="btn_delete")
                 yield Button("Refresh", id="btn_refresh")
