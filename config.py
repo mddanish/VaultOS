@@ -1,5 +1,8 @@
 import re
 
+# Keep in sync with pyproject.toml (checked by tests/test_version.py)
+VERSION = "1.2.0"
+
 # Supported webtop tags. Enterprise Linux ("el") tags are deprecated upstream
 # (linuxserver/docker-webtop, 07.05.26) and are no longer offered.
 OS_DESKTOP_MAP = {
@@ -31,6 +34,8 @@ LABEL_APP_VALUE = "vaultOS"
 LABEL_EXPIRES = "vaultos.expires"
 LABEL_OS = "vaultos.os"
 LABEL_DESKTOP = "vaultos.desktop"
+LABEL_USER = "vaultos.user"
+DEFAULT_DESKTOP_USER = "abc"
 
 TIMER_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 TIMER_PATTERN = re.compile(r"^\s*(\d+)\s*([smhd])\s*$", re.IGNORECASE)

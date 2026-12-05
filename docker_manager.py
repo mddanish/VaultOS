@@ -11,6 +11,7 @@ from docker.errors import NotFound
 
 from config import (
     CONTAINER_PORT,
+    DEFAULT_DESKTOP_USER,
     DEFAULT_CPUS,
     DEFAULT_MEMORY_GB,
     LABEL_APP,
@@ -18,6 +19,7 @@ from config import (
     LABEL_DESKTOP,
     LABEL_EXPIRES,
     LABEL_OS,
+    LABEL_USER,
     LEGACY_CONTAINER_PORT,
     WEBTOP_REPO,
     image_tag_for,
@@ -104,6 +106,23 @@ def compute_stats(raw):
         return cpu_pct, used, mem.get("limit", 0)
     except (KeyError, TypeError):
         return None
+
+
+# Opens the user's home and starts bash when the image has it, else sh.
+SHELL_SCRIPT = 'cd "$HOME" 2>/dev/null; if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi'
+
+
+def get_shell_user(container):
+    """Desktop user of a container (custom username or LSIO's default 'abc')."""
+    return (container.labels or {}).get(LABEL_USER) or DEFAULT_DESKTOP_USER
+
+
+def build_shell_command(container_id, user=None):
+    """`docker exec` command for an interactive shell. user=None runs as root."""
+    cmd = ["docker", "exec", "-it"]
+    if user:
+        cmd += ["-u", user]
+    return cmd + [container_id, "sh", "-c", SHELL_SCRIPT]
 
 
 def has_persistent_data(container):
@@ -209,6 +228,7 @@ class DockerManager:
             username = None
             if mode == 'persistent' and config.get('advanced') and config.get('username'):
                 username = validate_username(config.get('username'))
+            labels[LABEL_USER] = username or DEFAULT_DESKTOP_USER
 
             # 3. Pull base image if needed
             self._ensure_image(base_image, progress_callback)

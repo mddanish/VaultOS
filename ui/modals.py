@@ -6,7 +6,7 @@ from textual import on
 import os
 import sys
 from config import (
-    OS_OPTIONS, OS_DESKTOP_MAP, get_desktop_label, DEFAULT_CPUS, DEFAULT_MEMORY_GB,
+    OS_OPTIONS, OS_DESKTOP_MAP, get_desktop_label, DEFAULT_CPUS, DEFAULT_MEMORY_GB, VERSION,
     parse_timer_seconds, validate_port, validate_username,
     validate_cpus, validate_memory_gb, validate_web_login,
 )
@@ -45,7 +45,7 @@ class AboutModal(ModalScreen):
     """
     def compose(self) -> ComposeResult:
         with Vertical(id="about_dialog"):
-            yield Label("VaultOS v1.0.0", id="about_title")
+            yield Label(f"VaultOS v{VERSION}", id="about_title")
             yield Label("Desktop Container Manager", classes="about-item")
             yield Label("", classes="about-item") # Spacer
             yield Label("Developer: Mohammed Danish Amber", classes="about-item")
