@@ -6,6 +6,9 @@ They run wherever a Docker daemon is reachable (GitHub's ubuntu-latest
 runners have one). They are skipped only when no daemon can be reached.
 """
 import os
+import ssl
+import urllib.error
+import urllib.request
 import sys
 import subprocess
 import tempfile
@@ -142,6 +145,43 @@ class TestDockerIntegration(unittest.TestCase):
             self.assertEqual(shell_uid, user_uid)
             self.assertEqual(cwd, "/config")
             self.assertEqual(self._shell_identity(cid, None)[0], "0")
+        finally:
+            DM.delete_container(cid)
+
+    def _https_status(self, port, timeout=120):
+        """HTTP status of https://127.0.0.1:<port>/ once the desktop answers."""
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE  # webtop uses a self-signed certificate
+        deadline = time.time() + timeout
+        last = None
+        while time.time() < deadline:
+            try:
+                with urllib.request.urlopen(f"https://127.0.0.1:{port}/", context=ctx, timeout=5) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                return e.code
+            except Exception as e:
+                last = e
+                time.sleep(2)
+        self.fail(f"No HTTPS answer on port {port} within {timeout}s: {last}")
+
+    def test_bridge_network_serves_https(self):
+        cid = DM.create_container({'name': 'test-bridge', 'port': 4008, 'type': 'default'})
+        try:
+            self._wait_ready(cid)
+            self.assertEqual(self._https_status(4008), 200)
+        finally:
+            DM.delete_container(cid)
+
+    def test_host_network_serves_https(self):
+        cid = DM.create_container({'name': 'test-host', 'port': 4012, 'type': 'default', 'network': 'host'})
+        try:
+            container = DM.client.containers.get(cid)
+            self.assertEqual(container.attrs["HostConfig"]["NetworkMode"], "host")
+            self.assertEqual(container.labels.get("vaultos.network"), "host")
+            self._wait_ready(cid)
+            self.assertEqual(self._https_status(4012), 200)
         finally:
             DM.delete_container(cid)
 

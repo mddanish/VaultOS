@@ -3,7 +3,8 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Header, Footer, DataTable, Button, Static
 from textual import on, work
 from docker_manager import (
-    DockerManager, build_shell_command, get_host_port, get_os_desktop, get_shell_user, has_persistent_data,
+    DockerManager, build_shell_command, get_host_port, get_network_mode, get_os_desktop, get_shell_user,
+    has_persistent_data,
 )
 from config import format_os_label, format_desktop_label, format_bytes
 from ui.modals import DownloadProgressModal, CreateContainerModal, AboutModal, ConfirmModal, ExpiryModal
@@ -32,7 +33,7 @@ COLUMNS = [
     ("Status", "status", 10),
     ("OS", "os", 6),
     ("Desktop", "desktop", 7),
-    ("Port", "port", 5),
+    ("Port", "port", 10),
     ("CPU", "cpu", 6),
     ("Memory", "mem", 13),
     ("Expires", "expires", 11),
@@ -233,7 +234,8 @@ class VaultOSApp(App):
                 st = self.stats.get(c.id) if c.status == "running" else None
                 values = [
                     c.short_id, c.name, c.status,
-                    format_os_label(os_name), format_desktop_label(desktop), port,
+                    format_os_label(os_name), format_desktop_label(desktop),
+                    f"{port} host" if get_network_mode(c) == "host" else port,
                     format_cpu(st), format_mem(st), format_remaining(expiry, now),
                 ]
                 cells = []

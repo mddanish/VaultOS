@@ -7,7 +7,7 @@ import os
 import sys
 from config import (
     OS_OPTIONS, OS_DESKTOP_MAP, get_desktop_label, DEFAULT_CPUS, DEFAULT_MEMORY_GB, VERSION,
-    parse_timer_seconds, validate_port, validate_username,
+    parse_timer_seconds, validate_port, validate_username, host_mode_ports,
     validate_cpus, validate_memory_gb, validate_web_login,
 )
 
@@ -195,11 +195,18 @@ class CreateContainerModal(ModalScreen):
                         yield Label("Password (min 8)")
                         yield Input(placeholder="password", id="web_password", password=True)
 
-                yield Label("Mode")
-                with RadioSet(id="mode_select"):
-                    yield RadioButton("Default", id="mode-default", value=True)
-                    yield RadioButton("Persistent", id="mode-persistent")
-                    yield RadioButton("Ephemeral", id="mode-ephemeral")
+                with Horizontal(classes="pair"):
+                    with Vertical():
+                        yield Label("Mode")
+                        with RadioSet(id="mode_select"):
+                            yield RadioButton("Default", id="mode-default", value=True)
+                            yield RadioButton("Persistent", id="mode-persistent")
+                            yield RadioButton("Ephemeral", id="mode-ephemeral")
+                    with Vertical():
+                        yield Label("Network")
+                        with RadioSet(id="network_select"):
+                            yield RadioButton("Bridge (port mapped)", id="net-bridge", value=True)
+                            yield RadioButton("Host (uses port, port+1)", id="net-host")
 
             # --- STEP 2: DETAILS ---
             with Vertical(id="step_2", classes="step-container hidden"):
@@ -301,6 +308,9 @@ class CreateContainerModal(ModalScreen):
             return
         self.finish_creation()
 
+    def _network(self):
+        return "host" if self.query_one("#net-host", RadioButton).value else "bridge"
+
     def validate_current_step(self) -> bool:
         if self.current_step == 1:
             name = self.query_one("#name", Input).value
@@ -310,6 +320,8 @@ class CreateContainerModal(ModalScreen):
                 return False
             try:
                 validate_port(port)
+                if self._network() == "host":
+                    host_mode_ports(port)
                 validate_cpus(self.query_one("#cpus", Input).value, os.cpu_count())
                 validate_memory_gb(self.query_one("#memory_gb", Input).value)
                 validate_web_login(
@@ -432,6 +444,7 @@ class CreateContainerModal(ModalScreen):
             "name": self.query_one("#name", Input).value,
             "port": self.query_one("#port", Input).value,
             "type": self.mode,
+            "network": self._network(),
             "cpus": self.query_one("#cpus", Input).value,
             "memory_gb": self.query_one("#memory_gb", Input).value,
             "web_user": self.query_one("#web_user", Input).value,
