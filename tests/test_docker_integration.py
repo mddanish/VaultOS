@@ -18,7 +18,7 @@ import unittest
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from docker_manager import DockerManager, build_shell_command  # noqa: E402
+from docker_manager import DockerManager, build_shell_command, gpu_available  # noqa: E402
 
 
 def _connect():
@@ -227,6 +227,26 @@ class TestDockerIntegration(unittest.TestCase):
         finally:
             DM.delete_container(normal)
             DM.delete_container(hardened)
+
+    def test_gpu_passthrough(self):
+        config = {'name': 'test-gpu', 'port': 4020, 'type': 'default', 'gpu': True}
+        if not gpu_available():
+            # e.g. GitHub runners: refused with a clear message, nothing is created
+            with self.assertRaisesRegex(RuntimeError, "/dev/dri"):
+                DM.create_container(config)
+            names = {c.name for c in DM.client.containers.list(all=True)}
+            self.assertFalse(any(n.endswith("-test-gpu") for n in names))
+            return
+        cid = DM.create_container(config)
+        try:
+            self.assertEqual(DM.client.containers.get(cid).labels.get("vaultos.gpu"), "true")
+            self._wait_ready(cid)
+            out = subprocess.run(["docker", "exec", cid, "ls", "/dev/dri"],
+                                 capture_output=True, text=True, timeout=60)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertTrue(out.stdout.split(), "/dev/dri is empty in the container")
+        finally:
+            DM.delete_container(cid)
 
 
 if __name__ == "__main__":
