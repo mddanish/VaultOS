@@ -9,6 +9,7 @@ from docker_manager import (
 from config import format_os_label, format_desktop_label, format_bytes
 from ui.modals import DownloadProgressModal, CreateContainerModal, AboutModal, ConfirmModal, ExpiryModal
 from ui.logs import LogViewerModal
+from templates import TemplateStore
 import asyncio
 import shutil
 import subprocess
@@ -289,7 +290,11 @@ class VaultOSApp(App):
                 self.notify(f"Creating container {result['name']}... (Mode: {result['type']})")
                 self.create_container_worker(result)
 
-        self.push_screen(CreateContainerModal(), handle_create)
+        try:
+            templates = TemplateStore()
+        except Exception:
+            templates = None  # Wizard still works without templates
+        self.push_screen(CreateContainerModal(templates), handle_create)
 
     @work(thread=True, group="create")
     def create_container_worker(self, config):

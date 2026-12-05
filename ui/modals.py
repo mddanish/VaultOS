@@ -5,11 +5,27 @@ from textual.screen import ModalScreen
 from textual import on
 import os
 import sys
+from templates import validate_template_name
 from config import (
     OS_OPTIONS, OS_DESKTOP_MAP, get_desktop_label, DEFAULT_CPUS, DEFAULT_MEMORY_GB, VERSION,
     parse_timer_seconds, validate_port, validate_username, host_mode_ports,
     validate_cpus, validate_memory_gb, validate_web_login,
 )
+
+def select_is_blank(select):
+    """True when a Select has no choice (works across Textual versions)."""
+    if hasattr(select, "is_blank"):
+        return select.is_blank()
+    return select.value in (Select.BLANK, None)
+
+
+def select_clear(select):
+    """Clears a Select's choice (works across Textual versions)."""
+    if hasattr(select, "clear"):
+        select.clear()
+    else:
+        select.value = Select.BLANK
+
 
 class AboutModal(ModalScreen):
     """Modal to show about information."""
@@ -91,6 +107,11 @@ class DownloadProgressModal(ModalScreen):
 
 class CreateContainerModal(ModalScreen):
     """Modal dialog to create a new container with a Wizard flow."""
+
+    def __init__(self, templates=None):
+        super().__init__()
+        self.templates = templates  # TemplateStore or None
+        self.pending_desktop = None
     CSS = """
     CreateContainerModal {
         align: center middle;
@@ -141,6 +162,18 @@ class CreateContainerModal(ModalScreen):
     .pair {
         height: auto;
     }
+    #template_pick {
+        height: auto;
+    }
+    #template_pick Select {
+        width: 1fr;
+    }
+    #btn_tpl_delete {
+        width: 8;
+        min-width: 8;
+        height: 3;
+        margin-left: 1;
+    }
     .pair Vertical {
         width: 1fr;
         height: auto;
@@ -170,6 +203,17 @@ class CreateContainerModal(ModalScreen):
             
             # --- STEP 1: BASICS ---
             with Vertical(id="step_1", classes="step-container"):
+                if self.templates is not None:
+                    with Horizontal(classes="pair", id="template_row"):
+                        with Vertical():
+                            yield Label("Template")
+                            with Horizontal(id="template_pick"):
+                                yield Select(self._template_options(), prompt="None", id="template_select")
+                                yield Button("Delete", id="btn_tpl_delete", disabled=True)
+                        with Vertical():
+                            yield Label("Save settings as template (optional)")
+                            yield Input(placeholder="template name", id="template_save_name")
+
                 with Horizontal(classes="pair"):
                     with Vertical():
                         yield Label("Container Name")
@@ -250,12 +294,75 @@ class CreateContainerModal(ModalScreen):
         # Trigger validation/UI update
         self.refresh_ui()
 
+    # ---------- templates ----------
+
+    def _template_options(self):
+        return [(n, n) for n in self.templates.names()] if self.templates else []
+
+    @on(Select.Changed, "#template_select")
+    def on_template_change(self, event: Select.Changed):
+        chosen = not select_is_blank(event.select)
+        self.query_one("#btn_tpl_delete", Button).disabled = not chosen
+        if chosen:
+            self.apply_template(self.templates.get(event.value))
+
+    @on(Button.Pressed, "#btn_tpl_delete")
+    def on_template_delete(self):
+        select = self.query_one("#template_select", Select)
+        if select_is_blank(select):
+            return
+        name = select.value
+        self.templates.delete(name)
+        select.set_options(self._template_options())
+        select_clear(select)
+        self.query_one("#btn_tpl_delete", Button).disabled = True
+        self.notify(f"Template '{name}' deleted.")
+
+    def apply_template(self, t):
+        """Fills the wizard from a template dict (keys as in templates.TEMPLATE_FIELDS)."""
+        def set_input(widget_id, key):
+            if key in t:
+                self.query_one(widget_id, Input).value = str(t[key])
+
+        set_input("#cpus", "cpus")
+        set_input("#memory_gb", "memory_gb")
+        set_input("#web_user", "web_user")
+        set_input("#timer", "timer")
+        set_input("#volume_path", "volume")
+        set_input("#adv_user", "username")
+        set_input("#adv_home", "homedir")
+        self.query_one("#chk_advanced", Checkbox).value = bool(t.get("advanced"))
+
+        mode = t.get("type", "default")
+        if mode in ("default", "persistent", "ephemeral"):
+            self.query_one(f"#mode-{mode}", RadioButton).value = True
+            self.mode = mode
+        network = t.get("network", "bridge")
+        if network in ("bridge", "host"):
+            self.query_one(f"#net-{network}", RadioButton).value = True
+
+        os_select = self.query_one("#os_select", Select)
+        if t.get("os") in OS_DESKTOP_MAP:
+            # Desktop options load when the OS changes; set the desktop then.
+            self.pending_desktop = t.get("desktop")
+            if os_select.value == t["os"]:
+                self._apply_pending_desktop()
+            else:
+                os_select.value = t["os"]
+        self.refresh_ui()
+
+    def _apply_pending_desktop(self):
+        desktop, self.pending_desktop = self.pending_desktop, None
+        os_val = self.query_one("#os_select", Select).value
+        if desktop and desktop in OS_DESKTOP_MAP.get(os_val, []):
+            self.query_one("#desktop_select", Select).value = desktop
+
     @on(Select.Changed, "#os_select")
     def on_os_change(self, event: Select.Changed):
         os_val = event.value
         desktop_select = self.query_one("#desktop_select", Select)
         
-        if os_val == Select.BLANK or not os_val:
+        if select_is_blank(event.select) or not os_val:
             desktop_select.set_options([])
             desktop_select.disabled = True
             desktop_select.prompt = "Select OS First"
@@ -269,9 +376,11 @@ class CreateContainerModal(ModalScreen):
             desktop_select.disabled = False
             desktop_select.prompt = "Select Desktop"
             
-            # Reset value to blank to force user selection
+            # Reset value to blank to force user selection (unless a template set it)
             if options:
-                 desktop_select.value = Select.BLANK
+                select_clear(desktop_select)
+            if self.pending_desktop:
+                self._apply_pending_desktop()
 
     @on(RadioSet.Changed, "#mode_select")
     def on_mode_change(self, event):
@@ -331,11 +440,18 @@ class CreateContainerModal(ModalScreen):
             except ValueError as e:
                 self.notify(str(e), severity="error")
                 return False
-        
+            if self.templates is not None:
+                save_name = self.query_one("#template_save_name", Input).value
+                if save_name.strip():
+                    try:
+                        validate_template_name(save_name)
+                    except ValueError as e:
+                        self.notify(str(e), severity="error")
+                        return False
+
         elif self.current_step == 2:
-            os_val = self.query_one("#os_select", Select).value
-            desk = self.query_one("#desktop_select", Select).value
-            if os_val == Select.BLANK or desk == Select.BLANK:
+            if select_is_blank(self.query_one("#os_select", Select)) or \
+                    select_is_blank(self.query_one("#desktop_select", Select)):
                  self.notify("OS and Desktop are required!", severity="error")
                  return False
             
@@ -465,7 +581,16 @@ class CreateContainerModal(ModalScreen):
             if is_adv:
                 config["username"] = self.query_one("#adv_user", Input).value
                 config["homedir"] = self.query_one("#adv_home", Input).value
-        
+
+        if self.templates is not None:
+            save_name = self.query_one("#template_save_name", Input).value.strip()
+            if save_name:
+                try:
+                    saved = self.templates.save(save_name, config)
+                    self.notify(f"Template '{saved}' saved.")
+                except (ValueError, OSError) as e:
+                    self.notify(f"Template not saved: {e}", severity="error")
+
         self.dismiss(config)
 
 
