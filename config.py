@@ -1,7 +1,7 @@
 import re
 
 # Keep in sync with pyproject.toml (checked by tests/test_version.py)
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 
 # Supported webtop tags. Enterprise Linux ("el") tags are deprecated upstream
 # (linuxserver/docker-webtop, 07.05.26) and are no longer offered.
@@ -116,6 +116,35 @@ def parse_os_desktop_from_tag(image_ref):
     if len(parts) == 2 and parts[0] in OS_DESKTOP_MAP:
         return parts[0], parts[1]
     return "N/A", "N/A"
+
+
+# Labels used for containers made from a custom image (not a webtop OS/desktop pair).
+CUSTOM_IMAGE_LABEL = "custom"
+
+# name[:tag] with an optional registry host and port. Digests are not accepted.
+IMAGE_REF_PATTERN = re.compile(
+    r"^[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\.[a-z0-9-]+)*(?::[0-9]{1,5})?"
+    r"(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*"
+    r"(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?$"
+)
+
+
+def validate_image_ref(ref):
+    """Returns a custom image reference with a tag (':latest' if none was given)."""
+    ref = (ref or "").strip()
+    if not ref or len(ref) > 255 or not IMAGE_REF_PATTERN.match(ref):
+        raise ValueError("Image: use name[:tag], e.g. lscr.io/linuxserver/webtop:ubuntu-kde (lowercase name).")
+    if ":" not in ref.rsplit("/", 1)[-1]:
+        ref += ":latest"
+    return ref
+
+
+def catalog_entries(arch):
+    """Every webtop OS/desktop pair VaultOS offers: (os, desktop, image reference)."""
+    return [
+        (os_name, desktop, f"{WEBTOP_REPO}:{image_tag_for(os_name, desktop, arch)}")
+        for os_name, desktops in OS_DESKTOP_MAP.items() for desktop in desktops
+    ]
 
 
 def format_os_label(os_name):

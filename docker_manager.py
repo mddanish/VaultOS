@@ -1,3 +1,4 @@
+import hashlib
 import io
 import os
 import platform
@@ -11,6 +12,7 @@ from docker.errors import NotFound
 
 from config import (
     CONTAINER_PORT,
+    CUSTOM_IMAGE_LABEL,
     DEFAULT_DESKTOP_USER,
     DEFAULT_CPUS,
     DEFAULT_MEMORY_GB,
@@ -27,10 +29,12 @@ from config import (
     LABEL_USER,
     LEGACY_CONTAINER_PORT,
     WEBTOP_REPO,
+    catalog_entries,
     image_tag_for,
     parse_os_desktop_from_tag,
     parse_timer_seconds,
     validate_cpus,
+    validate_image_ref,
     validate_memory_gb,
     validate_network_mode,
     host_mode_ports,
@@ -261,13 +265,20 @@ class DockerManager:
             name = f"{NAME_PREFIX}{uuid.uuid4().hex[:5]}-{config.get('name')}"
 
             # 1. Image
-            if mode == 'default':
-                os_name, desktop = 'alpine', 'xfce'
+            custom_image = config.get('image') if mode != 'default' else None
+            if custom_image:
+                # Any webtop-compatible image (serves the desktop on HTTPS 3001)
+                base_image = validate_image_ref(custom_image)
+                os_name = desktop = CUSTOM_IMAGE_LABEL
+                image_tag = "custom-" + hashlib.sha1(base_image.encode()).hexdigest()[:12]
             else:
-                os_name = config.get('os', 'alpine')
-                desktop = config.get('desktop', 'xfce')
-            image_tag = image_tag_for(os_name, desktop, self._get_architecture())
-            base_image = f"{WEBTOP_REPO}:{image_tag}"
+                if mode == 'default':
+                    os_name, desktop = 'alpine', 'xfce'
+                else:
+                    os_name = config.get('os', 'alpine')
+                    desktop = config.get('desktop', 'xfce')
+                image_tag = image_tag_for(os_name, desktop, self._get_architecture())
+                base_image = f"{WEBTOP_REPO}:{image_tag}"
 
             # 2. Labels. Validate the timer now, but start the clock only when the
             #    container starts (pull/build can take longer than the timer).
@@ -490,6 +501,47 @@ class DockerManager:
             return container.logs(stream=True, follow=True, tail=tail, timestamps=False)
         except Exception as e:
             raise RuntimeError(f"Failed to read logs: {e}")
+
+    def catalog(self):
+        """
+        Every webtop desktop VaultOS offers for this machine, as dicts:
+        {os, desktop, image, downloaded, size, in_use}.
+        """
+        used = {c.attrs.get("ImageID") for c in self.client.containers.list(all=True, sparse=True)}
+        present = {tag: image for image in self.client.images.list() for tag in image.tags}
+        result = []
+        for os_name, desktop, ref in catalog_entries(self._get_architecture()):
+            image = present.get(ref)
+            result.append({
+                "os": os_name,
+                "desktop": desktop,
+                "image": ref,
+                "downloaded": image is not None,
+                "size": image.attrs.get("Size", 0) if image else 0,
+                "in_use": bool(image and image.id in used),
+            })
+        return result
+
+    def _image_id(self, ref):
+        try:
+            return self.client.images.get(ref).id
+        except NotFound:
+            return None
+
+    def pull_image(self, ref, progress_callback=None):
+        """
+        Downloads an image, or updates it if already present.
+        Returns 'downloaded', 'updated' or 'up to date'.
+        Containers keep the old image until they are re-created.
+        """
+        before = self._image_id(ref)
+        try:
+            self._pull_with_progress(ref, progress_callback or (lambda _msg: None))
+        except Exception as e:
+            raise RuntimeError(f"Failed to download {ref}: {e}")
+        if before is None:
+            return "downloaded"
+        return "up to date" if self._image_id(ref) == before else "updated"
 
     def _pull_with_progress(self, image_name, callback):
         # rsplit so registries with a port (host:5000/repo:tag) parse correctly
