@@ -32,13 +32,20 @@ class TestDockerIntegration(unittest.TestCase):
         return {c.id for c in DM.get_and_prune_containers()}
 
     def test_ephemeral_expires(self):
+        start = time.time()
         cid = DM.create_container({
             'name': 'test-ephemeral', 'port': 4000, 'type': 'ephemeral',
             'os': 'alpine', 'desktop': 'xfce', 'timer': '5s',
         })
+        created = time.time()
         try:
             time.sleep(2)
-            self.assertIn(cid, self._active_ids(), "Removed too early")
+            container = DM.client.containers.get(cid)
+            left = DM.effective_expiry(container) - time.time()
+            self.assertIn(
+                cid, self._active_ids(),
+                f"Removed too early (create took {created - start:.1f}s, {left:.1f}s left before prune)",
+            )
             time.sleep(5)
             self.assertNotIn(cid, self._active_ids(), "Should have expired and been removed")
         finally:

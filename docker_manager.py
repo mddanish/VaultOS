@@ -249,6 +249,10 @@ class DockerManager:
                 restart_policy={"Name": "unless-stopped"} if mode != 'ephemeral' else None,
                 volumes=volumes
             )
+            if timer_seconds is not None:
+                # Create + start can take seconds (layer unpack). Start the clock once the
+                # container runs; the label stays as a fallback for other machines.
+                self.expiry_store.set(container.id, time.time() + timer_seconds)
             return container.id
 
         except Exception as e:
