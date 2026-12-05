@@ -5,6 +5,7 @@ from textual import on, work
 from docker_manager import DockerManager, get_host_port, get_os_desktop, has_persistent_data
 from config import format_os_label, format_desktop_label, format_bytes
 from ui.modals import DownloadProgressModal, CreateContainerModal, AboutModal, ConfirmModal, ExpiryModal
+from ui.logs import LogViewerModal
 import asyncio
 import time
 import webbrowser
@@ -99,6 +100,7 @@ class VaultOSApp(App):
         ("c", "create_container", "Create"),
         ("o", "open_browser", "Open"),
         ("e", "edit_expiry", "Expiry"),
+        ("l", "show_logs", "Logs"),
         ("d", "delete_container", "Delete"),
         ("?", "show_about", "About"),
     ]
@@ -347,6 +349,18 @@ class VaultOSApp(App):
         else:
             self.notify(f"Could not open a browser. Go to {url}", severity="warning", timeout=10)
 
+    # ---------- logs ----------
+
+    @on(Button.Pressed, "#btn_logs")
+    def on_logs_btn(self):
+        self.action_show_logs()
+
+    def action_show_logs(self):
+        cid, row = self._selected()
+        if not cid:
+            return
+        self.push_screen(LogViewerModal(self.manager, cid, row["name"]))
+
     # ---------- expiry ----------
 
     @on(Button.Pressed, "#btn_expiry")
@@ -422,6 +436,7 @@ class VaultOSApp(App):
                 yield Button("Start", variant="success", id="btn_start")
                 yield Button("Stop", variant="warning", id="btn_stop")
                 yield Button("Open", id="btn_open")
+                yield Button("Logs", id="btn_logs")
                 yield Button("Expiry", id="btn_expiry")
                 yield Button("Delete", variant="error", id="btn_delete")
                 yield Button("Refresh", id="btn_refresh")
