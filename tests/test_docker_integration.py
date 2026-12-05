@@ -58,6 +58,8 @@ class TestDockerIntegration(unittest.TestCase):
 
     def test_persistent_custom_user(self):
         with tempfile.TemporaryDirectory() as cfg, tempfile.TemporaryDirectory() as home:
+            # Real setups map a folder the desktop user can enter; mkdtemp makes it 0700
+            os.chmod(home, 0o777)
             cid = DM.create_container({
                 'name': 'test-persistent', 'port': 4002, 'type': 'persistent',
                 'os': 'alpine', 'desktop': 'xfce', 'volume': cfg,
@@ -67,9 +69,13 @@ class TestDockerIntegration(unittest.TestCase):
                 container = DM.client.containers.get(cid)
                 self.assertIn(container.status, ("created", "running"))
                 self.assertEqual(container.labels.get("vaultos.user"), "testuser")
-                self.assertEqual(self._shell_whoami(cid, "testuser")[0], "testuser")
+                shell_uid, user_uid, cwd = self._shell_identity(cid, "testuser")
+                self.assertEqual(shell_uid, user_uid)
+                self.assertNotEqual(shell_uid, "0")
+                self.assertEqual(cwd, "/home/testuser")
             finally:
                 DM.delete_container(cid)
+                self._wipe(cfg, home)
 
     def test_log_stream(self):
         cid = DM.create_container({'name': 'test-logs', 'port': 4004, 'type': 'default'})
@@ -90,21 +96,52 @@ class TestDockerIntegration(unittest.TestCase):
             stream.close()
             DM.delete_container(cid)
 
-    def _shell_whoami(self, cid, user):
-        # Same command the dashboard runs, without a TTY, fed from stdin
+    def _wait_ready(self, cid, timeout=180):
+        """Waits for LSIO init to finish (it changes the desktop user's uid to PUID)."""
+        container = DM.client.containers.get(cid)
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if b"[ls.io-init] done." in container.logs():
+                return
+            time.sleep(1)
+        self.fail(f"Container init did not finish within {timeout}s")
+
+    def _shell_identity(self, cid, user):
+        """
+        Runs the dashboard's shell command (without a TTY) and returns
+        (uid of the shell, uid of `user` in the container, working directory).
+        Names are not compared: LSIO init gives the desktop user uid 1000, which
+        the image also has for 'dockremap', so `whoami` may print either name.
+        """
+        self._wait_ready(cid)
         cmd = [part for part in build_shell_command(cid, user) if part != "-it"]
         cmd.insert(2, "-i")
-        out = subprocess.run(cmd, input="whoami; pwd; exit\n", capture_output=True, text=True, timeout=60)
+        script = f"id -u; id -u {user or 'root'}; pwd; exit\n"
+        out = subprocess.run(cmd, input=script, capture_output=True, text=True, timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr)
-        return out.stdout.split()
+        return tuple(out.stdout.split())
+
+    def _wipe(self, *paths):
+        """Deletes files the container created in host folders (they may belong to another uid)."""
+        volumes = {p: {'bind': f'/wipe{i}', 'mode': 'rw'} for i, p in enumerate(paths)}
+        targets = " ".join(f"/wipe{i}/* /wipe{i}/.[!.]*" for i in range(len(paths)))
+        dirs = " ".join(f"/wipe{i}" for i in range(len(paths)))
+        # Give the (now empty) folders back to the test runner so it can remove them
+        script = f"rm -rf {targets}; chown {os.getuid()}:{os.getgid()} {dirs}"
+        DM.client.containers.run(
+            "lscr.io/linuxserver/webtop:latest", entrypoint=["sh", "-c", script],
+            user="root", volumes=volumes, remove=True,
+        )
 
     def test_shell_default_user(self):
         cid = DM.create_container({'name': 'test-shell', 'port': 4006, 'type': 'default'})
         try:
             container = DM.client.containers.get(cid)
             self.assertEqual(container.labels.get("vaultos.user"), "abc")
-            self.assertEqual(self._shell_whoami(cid, "abc"), ["abc", "/config"])
-            self.assertEqual(self._shell_whoami(cid, None)[0], "root")
+            shell_uid, user_uid, cwd = self._shell_identity(cid, "abc")
+            self.assertEqual(shell_uid, user_uid)
+            self.assertEqual(cwd, "/config")
+            self.assertEqual(self._shell_identity(cid, None)[0], "0")
         finally:
             DM.delete_container(cid)
 
