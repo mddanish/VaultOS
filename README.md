@@ -15,6 +15,7 @@ Built with Python and [Textual](https://textual.textualize.io/).
 *   **Desktop Login**: Optional username and password for the web desktop (webtop HTTP basic auth).
 *   **Resource Limits**: Choose CPU cores and memory per container.
 *   **Templates**: Save wizard settings as named presets and reuse them.
+*   **Image Cleanup**: See which VaultOS images are unused and free disk space. Only VaultOS's own tags are removed; images any container uses are kept.
 *   **Quick Actions**: Open a desktop in your browser, change or remove an expiry, and delete with confirmation.
 *   **Creation Wizard**: Step-by-step wizard to deploy new desktops.
     *   **Multiple Distros**: Alpine, Ubuntu, Fedora, Arch, and more.
@@ -117,6 +118,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
     *   `l`: View logs of selected container (follows new lines; `f` toggles follow, `Esc` closes)
     *   `s`: Open a shell in the selected container as the desktop user (`abc` or your custom user); `exit` returns to VaultOS
     *   `S`: Open a root shell in the selected container
+    *   `i`: Manage images: list VaultOS images (webtop and `vaultos-custom-*`), remove one, or remove all unused
     *   `d`: Delete selected container (asks for confirmation)
     *   `r`: Refresh List
     *   `q`: Quit

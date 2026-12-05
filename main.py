@@ -9,6 +9,7 @@ from docker_manager import (
 from config import format_os_label, format_desktop_label, format_bytes
 from ui.modals import DownloadProgressModal, CreateContainerModal, AboutModal, ConfirmModal, ExpiryModal
 from ui.logs import LogViewerModal
+from ui.images import ImagesModal
 from templates import TemplateStore
 import asyncio
 import shutil
@@ -99,6 +100,7 @@ class VaultOSApp(App):
         border: none;
         padding: 0;
         width: 9;
+        min-width: 9;  /* Textual's default min-width (16) would override width */
         content-align: center middle;
     }
     #btn_refresh {
@@ -115,6 +117,7 @@ class VaultOSApp(App):
         ("l", "show_logs", "Logs"),
         ("s", "open_shell", "Shell"),
         ("S", "open_root_shell", "Root Shell"),
+        ("i", "manage_images", "Images"),
         ("d", "delete_container", "Delete"),
         ("?", "show_about", "About"),
     ]
@@ -420,6 +423,14 @@ class VaultOSApp(App):
         if code in DOCKER_EXEC_ERRORS:
             self.notify(f"docker exec failed (exit code {code}).", severity="error")
         self.action_refresh_list()
+
+    # ---------- images ----------
+
+    def action_manage_images(self):
+        if not self.manager:
+            self.notify("Docker not connected.", severity="error")
+            return
+        self.push_screen(ImagesModal(self.manager))
 
     # ---------- expiry ----------
 

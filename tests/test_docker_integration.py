@@ -185,6 +185,29 @@ class TestDockerIntegration(unittest.TestCase):
         finally:
             DM.delete_container(cid)
 
+    def test_image_cleanup(self):
+        # A webtop container keeps its image "in use"; a VaultOS-tagged extra image is unused.
+        cid = DM.create_container({'name': 'test-images', 'port': 4014, 'type': 'default'})
+        DM.client.images.pull("alpine", tag="latest")
+        DM.client.images.get("alpine:latest").tag("vaultos-custom-cleanuptest", "latest")
+        try:
+            listed = {t: i for i in DM.list_images() for t in i["tags"]}
+            self.assertTrue(listed["lscr.io/linuxserver/webtop:latest"]["in_use"])
+            self.assertFalse(listed["vaultos-custom-cleanuptest:latest"]["in_use"])
+            self.assertNotIn("alpine:latest", listed)
+
+            # Remove only the test image: remove_unused_images() would also delete a
+            # developer's own unused images (it is covered with a fake client instead).
+            with self.assertRaises(RuntimeError):
+                DM.remove_image(listed["lscr.io/linuxserver/webtop:latest"])
+            DM.remove_image(listed["vaultos-custom-cleanuptest:latest"])
+            tags = {t for image in DM.client.images.list() for t in image.tags}
+            self.assertNotIn("vaultos-custom-cleanuptest:latest", tags)
+            self.assertIn("alpine:latest", tags)  # other tags of the same image are kept
+            self.assertIn("lscr.io/linuxserver/webtop:latest", tags)
+        finally:
+            DM.delete_container(cid)
+
 
 if __name__ == "__main__":
     unittest.main()
