@@ -3,10 +3,12 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, Label, Input, RadioSet, RadioButton, Select, Checkbox
 from textual.screen import ModalScreen
 from textual import on
+import os
 import sys
 from config import (
-    OS_OPTIONS, OS_DESKTOP_MAP, get_desktop_label,
+    OS_OPTIONS, OS_DESKTOP_MAP, get_desktop_label, DEFAULT_CPUS, DEFAULT_MEMORY_GB,
     parse_timer_seconds, validate_port, validate_username,
+    validate_cpus, validate_memory_gb, validate_web_login,
 )
 
 class AboutModal(ModalScreen):
@@ -136,6 +138,14 @@ class CreateContainerModal(ModalScreen):
         margin-bottom: 1;
         border: none;
     }
+    .pair {
+        height: auto;
+    }
+    .pair Vertical {
+        width: 1fr;
+        height: auto;
+        padding-right: 1;
+    }
     #buttons {
         margin-top: 2;
         margin-bottom: 1;
@@ -160,13 +170,31 @@ class CreateContainerModal(ModalScreen):
             
             # --- STEP 1: BASICS ---
             with Vertical(id="step_1", classes="step-container"):
-                yield Label("Container Name")
-                yield Input(placeholder="my-vault", id="name")
-                
-                yield Label("Port (Local)")
-                yield Input(placeholder="3001", id="port", type="integer")
-                yield Label("Open at https://localhost:<port> (self-signed certificate)")
-                
+                with Horizontal(classes="pair"):
+                    with Vertical():
+                        yield Label("Container Name")
+                        yield Input(placeholder="my-vault", id="name")
+                    with Vertical():
+                        yield Label("Port (https://localhost:<port>)")
+                        yield Input(placeholder="3001", id="port", type="integer")
+
+                with Horizontal(classes="pair"):
+                    with Vertical():
+                        yield Label("CPU Cores")
+                        yield Input(value=str(DEFAULT_CPUS), id="cpus", type="number")
+                    with Vertical():
+                        yield Label("Memory (GB)")
+                        yield Input(value=str(DEFAULT_MEMORY_GB), id="memory_gb", type="number")
+
+                yield Label("Desktop Login (optional, leave password empty for no login)")
+                with Horizontal(classes="pair"):
+                    with Vertical():
+                        yield Label("Login User")
+                        yield Input(placeholder="abc", id="web_user")
+                    with Vertical():
+                        yield Label("Password (min 8)")
+                        yield Input(placeholder="password", id="web_password", password=True)
+
                 yield Label("Mode")
                 with RadioSet(id="mode_select"):
                     yield RadioButton("Default", id="mode-default", value=True)
@@ -282,6 +310,12 @@ class CreateContainerModal(ModalScreen):
                 return False
             try:
                 validate_port(port)
+                validate_cpus(self.query_one("#cpus", Input).value, os.cpu_count())
+                validate_memory_gb(self.query_one("#memory_gb", Input).value)
+                validate_web_login(
+                    self.query_one("#web_user", Input).value,
+                    self.query_one("#web_password", Input).value,
+                )
             except ValueError as e:
                 self.notify(str(e), severity="error")
                 return False
@@ -397,7 +431,11 @@ class CreateContainerModal(ModalScreen):
         config = {
             "name": self.query_one("#name", Input).value,
             "port": self.query_one("#port", Input).value,
-            "type": self.mode
+            "type": self.mode,
+            "cpus": self.query_one("#cpus", Input).value,
+            "memory_gb": self.query_one("#memory_gb", Input).value,
+            "web_user": self.query_one("#web_user", Input).value,
+            "web_password": self.query_one("#web_password", Input).value,
         }
         
         if self.mode != "default":
@@ -416,3 +454,122 @@ class CreateContainerModal(ModalScreen):
                 config["homedir"] = self.query_one("#adv_home", Input).value
         
         self.dismiss(config)
+
+
+class ConfirmModal(ModalScreen):
+    """Yes/No question. Dismisses with True or False."""
+    CSS = """
+    ConfirmModal {
+        align: center middle;
+    }
+    #confirm_dialog {
+        width: 60;
+        height: auto;
+        border: heavy $error;
+        background: $surface;
+        padding: 1 2;
+    }
+    #confirm_msg {
+        width: 100%;
+        margin-bottom: 1;
+    }
+    #confirm_buttons {
+        height: auto;
+        align: center middle;
+    }
+    #confirm_buttons Button {
+        margin: 0 1;
+    }
+    """
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, message: str, confirm_label: str = "Delete"):
+        super().__init__()
+        self.message = message
+        self.confirm_label = confirm_label
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="confirm_dialog"):
+            yield Label(self.message, id="confirm_msg")
+            with Horizontal(id="confirm_buttons"):
+                yield Button("Cancel", id="btn_confirm_no")
+                yield Button(self.confirm_label, variant="error", id="btn_confirm_yes")
+
+    def on_mount(self):
+        self.query_one("#btn_confirm_no", Button).focus()
+
+    def action_cancel(self):
+        self.dismiss(False)
+
+    @on(Button.Pressed, "#btn_confirm_no")
+    def on_no(self):
+        self.dismiss(False)
+
+    @on(Button.Pressed, "#btn_confirm_yes")
+    def on_yes(self):
+        self.dismiss(True)
+
+
+class ExpiryModal(ModalScreen):
+    """
+    Changes a container's expiry.
+    Dismisses with ("set", seconds), ("never", None), or None when cancelled.
+    """
+    CSS = """
+    ExpiryModal {
+        align: center middle;
+    }
+    #expiry_dialog {
+        width: 60;
+        height: auto;
+        border: heavy $accent;
+        background: $surface;
+        padding: 1 2;
+    }
+    #expiry_buttons {
+        height: auto;
+        align: center middle;
+        margin-top: 1;
+    }
+    #expiry_buttons Button {
+        margin: 0 1;
+    }
+    """
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, container_name: str, current: str):
+        super().__init__()
+        self.container_name = container_name
+        self.current = current
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="expiry_dialog"):
+            yield Label(f"Expiry for {self.container_name}")
+            yield Label(f"Current: {self.current}")
+            yield Label("New time left from now (e.g. 30m, 2h, 1d):")
+            yield Input(placeholder="1h", id="expiry_timer")
+            with Horizontal(id="expiry_buttons"):
+                yield Button("Cancel", id="btn_expiry_cancel")
+                yield Button("Never Expire", variant="warning", id="btn_expiry_never")
+                yield Button("Set", variant="primary", id="btn_expiry_set")
+
+    def action_cancel(self):
+        self.dismiss(None)
+
+    @on(Button.Pressed, "#btn_expiry_cancel")
+    def on_cancel(self):
+        self.dismiss(None)
+
+    @on(Button.Pressed, "#btn_expiry_never")
+    def on_never(self):
+        self.dismiss(("never", None))
+
+    @on(Input.Submitted, "#expiry_timer")
+    @on(Button.Pressed, "#btn_expiry_set")
+    def on_set(self):
+        try:
+            seconds = parse_timer_seconds(self.query_one("#expiry_timer", Input).value)
+        except ValueError as e:
+            self.notify(str(e), severity="error")
+            return
+        self.dismiss(("set", seconds))

@@ -11,7 +11,10 @@ Built with Python and [Textual](https://textual.textualize.io/).
 
 ## 🏗️ Features
 
-*   **Dashboards**: Real-time overview of active containers with connection status and resource usage.
+*   **Dashboards**: Real-time overview of active containers with connection status and live CPU / memory usage.
+*   **Desktop Login**: Optional username and password for the web desktop (webtop HTTP basic auth).
+*   **Resource Limits**: Choose CPU cores and memory per container.
+*   **Quick Actions**: Open a desktop in your browser, change or remove an expiry, and delete with confirmation.
 *   **Creation Wizard**: Step-by-step wizard to deploy new desktops.
     *   **Multiple Distros**: Alpine, Ubuntu, Fedora, Arch, and more.
     *   **Desktop Environments**: XFCE, KDE, MATE, i3.
@@ -108,13 +111,17 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
 *   **Navigation**: Use arrow keys to select containers.
 *   **Keybindings**:
     *   `c`: Create New Container
+    *   `o`: Open selected desktop in browser
+    *   `e`: Change expiry (new time left, or Never Expire)
+    *   `d`: Delete selected container (asks for confirmation)
     *   `r`: Refresh List
     *   `q`: Quit
     *   `?`: About / Developer Info
 
 ### Creating a Desktop Container
 1.  Press `c` to open the Wizard.
-2.  **Basic Config**: Set a name (e.g., `dev-box`) and a local port (e.g., `3001`).
+2.  **Basic Config**: Set a name (e.g., `dev-box`), a local port (e.g., `3001`), CPU cores and memory (default 2 cores, 1 GB).
+    *   **Desktop Login (optional)**: Set a password (min 8 characters) to require a login. The login user defaults to `abc`. Leave the password empty for no login. This is basic auth, suitable only for a trusted local network.
 3.  **Choose Mode**:
     *   **Default**: Quick Alpine/XFCE box.
     *   **Ephemeral**: Add a timer (`s`, `m`, `h` or `d`, e.g. `30m`, `2h`) to auto-delete the container.
@@ -172,13 +179,17 @@ VaultOS maps your port to the container's HTTPS port `3001`. The certificate is 
 *   **WebSocket Issues**: If you use a custom username and experience disconnection, ensure you are using the latest version of VaultOS. The application patches internal container scripts (`/etc/cont-init.d`) to match your username.
 *   **Volume Permissions**: On Linux, creating persistent volumes might result in files owned by `root` or `1000:1000`. VaultOS attempts to `chown` directories, but user-namespace remapping in standard Docker can vary.
 *   **Enterprise Linux**: `el` images are deprecated upstream and are no longer offered.
-*   **Resource Limits**: To prevent system overload, VaultOS limits all managed containers to **2 CPU Cores** and **1GB RAM** by default.
+*   **Resource Limits**: Containers default to **2 CPU Cores** and **1GB RAM**. You can change this per container in the wizard; CPU cannot exceed the host's core count.
+*   **Expiry Changes**: Docker labels cannot change after creation, so expiry changes are saved in `~/.vaultos/expiry.json` (override the folder with `VAULTOS_HOME`). They apply only on this machine.
 
 ---
 
 ## 🔮 Roadmap
 
 ### TUI Enhancements
+*   [x] Live CPU / memory usage per container.
+*   [x] Open in browser, change expiry, confirm delete.
+*   [x] Desktop login and per-container resource limits.
 *   [ ] Live Log Viewer within the TUI.
 *   [ ] Direct Shell Access (`exec`) from the dashboard.
 *   [ ] Network Configuration (Bridge/Host mode toggles).
