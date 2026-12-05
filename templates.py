@@ -9,7 +9,7 @@ import threading
 from storage import read_json, vaultos_home, write_json_atomic
 
 TEMPLATE_FIELDS = (
-    "type", "network", "harden", "cpus", "memory_gb", "web_user",
+    "type", "network", "harden", "gpu", "cpus", "memory_gb", "web_user",
     "os", "desktop", "timer", "volume", "advanced", "username", "homedir",
 )
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$")

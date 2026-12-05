@@ -14,10 +14,12 @@ from config import (
     DEFAULT_DESKTOP_USER,
     DEFAULT_CPUS,
     DEFAULT_MEMORY_GB,
+    GPU_DEVICE_PATH,
     LABEL_APP,
     LABEL_APP_VALUE,
     LABEL_DESKTOP,
     LABEL_EXPIRES,
+    LABEL_GPU,
     LABEL_HARDENED,
     LABEL_NETWORK,
     LABEL_OS,
@@ -153,6 +155,21 @@ def is_hardened(container):
     return (container.labels or {}).get(LABEL_HARDENED) == "true"
 
 
+def has_gpu(container):
+    return (container.labels or {}).get(LABEL_GPU) == "true"
+
+
+def gpu_available(path=GPU_DEVICE_PATH):
+    """True if this host has a GPU device folder to pass into containers."""
+    return os.path.isdir(path)
+
+
+def display_name(container):
+    """Container name with markers for its options, e.g. 'vaultos-a (hardened, gpu)'."""
+    marks = [m for m, on in (("hardened", is_hardened(container)), ("gpu", has_gpu(container))) if on]
+    return f"{container.name} ({', '.join(marks)})" if marks else container.name
+
+
 def has_persistent_data(container):
     """True if the container has a host folder mounted (persistent mode)."""
     return any(m.get("Type") == "bind" for m in container.attrs.get("Mounts") or [])
@@ -233,6 +250,13 @@ class DockerManager:
                 if not is_port_free(p):
                     raise ValueError(f"Port {p} is already in use on the host.")
 
+            gpu = bool(config.get('gpu'))
+            if gpu and not gpu_available():
+                raise ValueError(
+                    f"GPU acceleration needs {GPU_DEVICE_PATH} on the host "
+                    "(Linux with an Intel or AMD GPU)."
+                )
+
             mode = config.get('type', 'default')
             name = f"{NAME_PREFIX}{uuid.uuid4().hex[:5]}-{config.get('name')}"
 
@@ -290,6 +314,12 @@ class DockerManager:
                 environment['HARDEN_DESKTOP'] = 'true'
                 labels[LABEL_HARDENED] = 'true'
 
+            device_args = {}
+            if gpu:
+                # webtop finds the render node and gives the desktop user access to it
+                device_args['devices'] = [f"{GPU_DEVICE_PATH}:{GPU_DEVICE_PATH}"]
+                labels[LABEL_GPU] = 'true'
+
             labels[LABEL_NETWORK] = network
             labels[LABEL_PORT] = str(port)
             if network == "host":
@@ -307,6 +337,7 @@ class DockerManager:
                 final_image,
                 name=name,
                 **network_args,
+                **device_args,
                 labels=labels,
                 environment=environment,
                 detach=True,

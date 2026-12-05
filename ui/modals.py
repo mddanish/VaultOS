@@ -253,6 +253,7 @@ class CreateContainerModal(ModalScreen):
                             yield RadioButton("Host (uses port, port+1)", id="net-host")
 
                 yield Checkbox("Harden desktop (no sudo, terminals or file transfers)", id="chk_harden")
+                yield Checkbox("GPU acceleration (passes /dev/dri, Linux only)", id="chk_gpu")
 
             # --- STEP 2: DETAILS ---
             with Vertical(id="step_2", classes="step-container hidden"):
@@ -335,6 +336,7 @@ class CreateContainerModal(ModalScreen):
         set_input("#adv_home", "homedir")
         self.query_one("#chk_advanced", Checkbox).value = bool(t.get("advanced"))
         self.query_one("#chk_harden", Checkbox).value = bool(t.get("harden"))
+        self.query_one("#chk_gpu", Checkbox).value = bool(t.get("gpu"))
 
         mode = t.get("type", "default")
         if mode in ("default", "persistent", "ephemeral"):
@@ -565,6 +567,7 @@ class CreateContainerModal(ModalScreen):
             "type": self.mode,
             "network": self._network(),
             "harden": self.query_one("#chk_harden", Checkbox).value,
+            "gpu": self.query_one("#chk_gpu", Checkbox).value,
             "cpus": self.query_one("#cpus", Input).value,
             "memory_gb": self.query_one("#memory_gb", Input).value,
             "web_user": self.query_one("#web_user", Input).value,
