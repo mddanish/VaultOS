@@ -208,6 +208,26 @@ class TestDockerIntegration(unittest.TestCase):
         finally:
             DM.delete_container(cid)
 
+    def _sudo_works(self, cid):
+        """True if the desktop user (abc) can use sudo inside the container."""
+        self._wait_ready(cid)
+        out = subprocess.run(["docker", "exec", "-u", "abc", cid, "sudo", "-n", "true"],
+                             capture_output=True, text=True, timeout=60)
+        return out.returncode == 0
+
+    def test_hardened_desktop_blocks_sudo(self):
+        normal = DM.create_container({'name': 'test-normal', 'port': 4016, 'type': 'default'})
+        hardened = DM.create_container({'name': 'test-hardened', 'port': 4018, 'type': 'default', 'harden': True})
+        try:
+            c = DM.client.containers.get(hardened)
+            self.assertIn("HARDEN_DESKTOP=true", c.attrs["Config"]["Env"])
+            self.assertEqual(c.labels.get("vaultos.hardened"), "true")
+            self.assertTrue(self._sudo_works(normal), "sudo should work on a normal desktop")
+            self.assertFalse(self._sudo_works(hardened), "sudo must be blocked on a hardened desktop")
+        finally:
+            DM.delete_container(normal)
+            DM.delete_container(hardened)
+
 
 if __name__ == "__main__":
     unittest.main()

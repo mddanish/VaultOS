@@ -1,7 +1,7 @@
 import re
 
 # Keep in sync with pyproject.toml (checked by tests/test_version.py)
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 
 # Supported webtop tags. Enterprise Linux ("el") tags are deprecated upstream
 # (linuxserver/docker-webtop, 07.05.26) and are no longer offered.
@@ -37,6 +37,7 @@ LABEL_DESKTOP = "vaultos.desktop"
 LABEL_USER = "vaultos.user"
 LABEL_NETWORK = "vaultos.network"
 LABEL_PORT = "vaultos.port"
+LABEL_HARDENED = "vaultos.hardened"
 
 # bridge: Docker maps <port> to the container's HTTPS port.
 # host: the container shares the host network; webtop listens on <port> (HTTPS)

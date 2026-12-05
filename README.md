@@ -15,6 +15,7 @@ Built with Python and [Textual](https://textual.textualize.io/).
 *   **Desktop Login**: Optional username and password for the web desktop (webtop HTTP basic auth).
 *   **Resource Limits**: Choose CPU cores and memory per container.
 *   **Templates**: Save wizard settings as named presets and reuse them.
+*   **Hardened Desktops**: Optional lock-down for shared or kiosk-style desktops.
 *   **Image Cleanup**: See which VaultOS images are unused and free disk space. Only VaultOS's own tags are removed; images any container uses are kept.
 *   **Quick Actions**: Open a desktop in your browser, change or remove an expiry, and delete with confirmation.
 *   **Creation Wizard**: Step-by-step wizard to deploy new desktops.
@@ -129,6 +130,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
 2.  **Template (optional)**: Pick a saved template to fill in the wizard, or type a name in *Save settings as template* to save this wizard's settings when you click Create. Templates are stored in `~/.vaultos/templates.json`; container name, port and the login password are never saved. *Delete* removes the selected template.
 3.  **Basic Config**: Set a name (e.g., `dev-box`), a local port (e.g., `3001`), CPU cores and memory (default 2 cores, 1 GB).
     *   **Network**: *Bridge* (default) maps your port to the container. *Host* shares the host's network: the desktop listens directly on your port (HTTPS) and port + 1 (HTTP), and both must be free. Host networking is fully supported on Linux; Docker Desktop on Windows/Mac has limits.
+    *   **Harden desktop (optional)**: Sets webtop's `HARDEN_DESKTOP`: the desktop user loses `sudo`, terminals and "open with" tools, and browser file transfers are off. Hardened containers show `(hardened)` after their name. Admins can still use the dashboard's shell (`s` / `S`), which runs through `docker exec`.
     *   **Desktop Login (optional)**: Set a password (min 8 characters) to require a login. The login user defaults to `abc`. Leave the password empty for no login. This is basic auth, suitable only for a trusted local network.
 4.  **Choose Mode**:
     *   **Default**: Quick Alpine/XFCE box.
