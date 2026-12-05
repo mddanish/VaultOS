@@ -124,6 +124,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
 ### Creating a Desktop Container
 1.  Press `c` to open the Wizard.
 2.  **Basic Config**: Set a name (e.g., `dev-box`), a local port (e.g., `3001`), CPU cores and memory (default 2 cores, 1 GB).
+    *   **Network**: *Bridge* (default) maps your port to the container. *Host* shares the host's network: the desktop listens directly on your port (HTTPS) and port + 1 (HTTP), and both must be free. Host networking is fully supported on Linux; Docker Desktop on Windows/Mac has limits.
     *   **Desktop Login (optional)**: Set a password (min 8 characters) to require a login. The login user defaults to `abc`. Leave the password empty for no login. This is basic auth, suitable only for a trusted local network.
 3.  **Choose Mode**:
     *   **Default**: Quick Alpine/XFCE box.
@@ -195,7 +196,7 @@ VaultOS maps your port to the container's HTTPS port `3001`. The certificate is 
 *   [x] Desktop login and per-container resource limits.
 *   [x] Live Log Viewer within the TUI.
 *   [x] Direct Shell Access (`exec`) from the dashboard. Needs the `docker` command on PATH.
-*   [ ] Network Configuration (Bridge/Host mode toggles).
+*   [x] Network Configuration (Bridge/Host mode toggles).
 
 ### VaultOS Web (Future)
 *   [ ] **Web-Based Interface**: A full browser-based dashboard to manage containers remotely without a terminal.

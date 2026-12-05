@@ -1,7 +1,7 @@
 import re
 
 # Keep in sync with pyproject.toml (checked by tests/test_version.py)
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 # Supported webtop tags. Enterprise Linux ("el") tags are deprecated upstream
 # (linuxserver/docker-webtop, 07.05.26) and are no longer offered.
@@ -35,6 +35,13 @@ LABEL_EXPIRES = "vaultos.expires"
 LABEL_OS = "vaultos.os"
 LABEL_DESKTOP = "vaultos.desktop"
 LABEL_USER = "vaultos.user"
+LABEL_NETWORK = "vaultos.network"
+LABEL_PORT = "vaultos.port"
+
+# bridge: Docker maps <port> to the container's HTTPS port.
+# host: the container shares the host network; webtop listens on <port> (HTTPS)
+# and <port>+1 (HTTP) via CUSTOM_HTTPS_PORT / CUSTOM_PORT.
+NETWORK_MODES = ("bridge", "host")
 DEFAULT_DESKTOP_USER = "abc"
 
 TIMER_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -167,3 +174,19 @@ def format_bytes(n):
         if value < 1024 or unit == "T":
             return f"{value:.0f}{unit}" if unit == "B" else f"{value:.1f}{unit}"
         value /= 1024
+
+
+def validate_network_mode(mode):
+    """Returns the network mode ('bridge' when empty). Raises ValueError if unknown."""
+    mode = (mode or "bridge").lower()
+    if mode not in NETWORK_MODES:
+        raise ValueError(f"Unknown network mode '{mode}'. Use bridge or host.")
+    return mode
+
+
+def host_mode_ports(port):
+    """(https_port, http_port) a host-network container listens on."""
+    port = validate_port(port)
+    if port + 1 > 65535:
+        raise ValueError("In host mode the port must be at most 65534 (HTTP uses port + 1).")
+    return port, port + 1

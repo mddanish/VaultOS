@@ -18,7 +18,9 @@ from config import (
     LABEL_APP_VALUE,
     LABEL_DESKTOP,
     LABEL_EXPIRES,
+    LABEL_NETWORK,
     LABEL_OS,
+    LABEL_PORT,
     LABEL_USER,
     LEGACY_CONTAINER_PORT,
     WEBTOP_REPO,
@@ -27,6 +29,8 @@ from config import (
     parse_timer_seconds,
     validate_cpus,
     validate_memory_gb,
+    validate_network_mode,
+    host_mode_ports,
     validate_port,
     validate_username,
     validate_web_login,
@@ -77,8 +81,19 @@ def is_port_free(port):
             return False
 
 
+def get_network_mode(container):
+    """'host' or 'bridge'."""
+    labels = container.labels or {}
+    if labels.get(LABEL_NETWORK) == "host":
+        return "host"
+    mode = (container.attrs.get("HostConfig") or {}).get("NetworkMode")
+    return "host" if mode == "host" else "bridge"
+
+
 def get_host_port(container):
-    """Host port mapped to the webtop GUI port, or 'N/A'."""
+    """Host port of the webtop GUI (HTTPS), or 'N/A'."""
+    if get_network_mode(container) == "host":
+        return (container.labels or {}).get(LABEL_PORT) or "N/A"
     ports = container.attrs.get("NetworkSettings", {}).get("Ports") or {}
     for key in (CONTAINER_PORT, LEGACY_CONTAINER_PORT):
         if ports.get(key):
@@ -199,8 +214,11 @@ class DockerManager:
         """
         try:
             port = validate_port(config.get('port'))
-            if not is_port_free(port):
-                raise ValueError(f"Port {port} is already in use on the host.")
+            network = validate_network_mode(config.get('network'))
+            needed = host_mode_ports(port) if network == "host" else (port,)
+            for p in needed:
+                if not is_port_free(p):
+                    raise ValueError(f"Port {p} is already in use on the host.")
 
             mode = config.get('type', 'default')
             name = f"{NAME_PREFIX}{uuid.uuid4().hex[:5]}-{config.get('name')}"
@@ -253,13 +271,23 @@ class DockerManager:
                 if web_user:
                     environment['CUSTOM_USER'] = web_user
 
+            labels[LABEL_NETWORK] = network
+            labels[LABEL_PORT] = str(port)
+            if network == "host":
+                https_port, http_port = host_mode_ports(port)
+                environment['CUSTOM_HTTPS_PORT'] = str(https_port)
+                environment['CUSTOM_PORT'] = str(http_port)
+                network_args = {'network_mode': 'host'}
+            else:
+                network_args = {'ports': {CONTAINER_PORT: port}}
+
             if timer_seconds is not None:
                 labels[LABEL_EXPIRES] = str(time.time() + timer_seconds)
 
             container = self.client.containers.run(
                 final_image,
                 name=name,
-                ports={CONTAINER_PORT: port},
+                **network_args,
                 labels=labels,
                 environment=environment,
                 detach=True,
