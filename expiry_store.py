@@ -7,15 +7,14 @@ An override wins over the container's `vaultos.expires` label:
   - a number  -> new expiry timestamp
   - null      -> never expires
 """
-import json
-import os
 import threading
 from pathlib import Path
 
+from storage import read_json, vaultos_home, write_json_atomic
+
 
 def default_path():
-    base = os.environ.get("VAULTOS_HOME") or (Path.home() / ".vaultos")
-    return Path(base) / "expiry.json"
+    return vaultos_home() / "expiry.json"
 
 
 class ExpiryStore:
@@ -25,19 +24,14 @@ class ExpiryStore:
         self._data = self._load()
 
     def _load(self):
+        data = read_json(self.path, {})
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
-                data = json.load(f)
             return {k: (float(v) if v is not None else None) for k, v in data.items()}
-        except (OSError, ValueError, AttributeError, TypeError):
+        except (ValueError, AttributeError, TypeError):
             return {}
 
     def _save(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self._data, f)
-        os.replace(tmp, self.path)
+        write_json_atomic(self.path, self._data)
 
     def effective(self, container_id, label_value):
         """Expiry timestamp for a container, or None if it never expires."""

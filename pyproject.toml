@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vaultos"
-version = "1.3.0"
+version = "1.4.0"
 description = "Terminal UI for managing LinuxServer.io webtop desktop containers"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -21,7 +21,7 @@ Repository = "https://github.com/mddanish/vaultos"
 vaultos = "main:main"
 
 [tool.setuptools]
-py-modules = ["main", "docker_manager", "config", "expiry_store"]
+py-modules = ["main", "docker_manager", "config", "expiry_store", "storage", "templates"]
 packages = ["ui"]
 
 [tool.pytest.ini_options]
