@@ -8,6 +8,7 @@
 * Passwords are stored as salted PBKDF2 hashes in `~/.vaultos/web.json` (mode 0600). Passwords are never logged.
 * Sessions last 8 hours and end when the server restarts. 5 wrong passwords lock logins for 60 seconds.
 * The web shell uses a WebSocket. The server refuses WebSockets from other sites (the `Origin` header must match the host) and checks the login and role before each message. Operators get the desktop user; only admins get root.
+* The TUI can manage web users and end web sessions. Anyone who can run the TUI as your user can also read and change `~/.vaultos`, so this gives no extra access. The sessions file has no session tokens.
 * Give users the lowest role they need. See [VaultOS Web](VaultOS-Web#roles).
 
 ## Desktops

@@ -4,7 +4,7 @@ import getpass
 import ipaddress
 import sys
 
-from web.auth import DEFAULT_ADMIN, MIN_PASSWORD_LENGTH, ROLES, HistoryLog, SessionManager, UserStore
+from web.auth import DEFAULT_ADMIN, MIN_PASSWORD_LENGTH, ROLES, HistoryLog, SessionManager, UserStore, default_sessions_path
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8080
@@ -79,7 +79,7 @@ def manage_users(args, users):
     return None
 
 
-def run(argv=None, users=None, history=None, serve=None):
+def run(argv=None, users=None, history=None, serve=None, sessions=None):
     """Returns an exit code."""
     args = parse_args(argv if argv is not None else [])
     users = users or UserStore()
@@ -111,10 +111,14 @@ def run(argv=None, users=None, history=None, serve=None):
         print(e, file=sys.stderr)
         return 1
 
-    app = create_app(manager, users, SessionManager(), history or HistoryLog())
+    sessions = sessions or SessionManager(path=default_sessions_path())
+    app = create_app(manager, users, sessions, history or HistoryLog())
     print(f"VaultOS Web on http://{args.host}:{args.port}/  (Ctrl+C to stop)")
     if serve is None:
         import uvicorn
         serve = uvicorn.run
-    serve(app, host=args.host, port=args.port, log_level="warning")
+    try:
+        serve(app, host=args.host, port=args.port, log_level="warning")
+    finally:
+        sessions.close()
     return 0

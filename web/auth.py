@@ -6,8 +6,11 @@ PBKDF2-SHA256 password hashes. Roles:
   admin    - everything, plus users, active sessions and history
   operator - list, open, create, start, stop and delete containers
   viewer   - list and open containers
-Sessions live in memory, so restarting the server logs everyone out.
-History is appended to ~/.vaultos/web_history.jsonl.
+Sessions live in the server's memory, so restarting the server logs everyone
+out. The server also writes the live sessions (without their tokens) to
+~/.vaultos/web_sessions.json, so the TUI can show them; the TUI ends sessions by
+appending to ~/.vaultos/web_sessions_requests.jsonl, which the server reads
+before it checks a session. History is appended to ~/.vaultos/web_history.jsonl.
 """
 import hashlib
 import hmac
@@ -44,6 +47,16 @@ def default_path():
 
 def default_history_path():
     return vaultos_home() / "web_history.jsonl"
+
+
+def default_sessions_path():
+    return vaultos_home() / "web_sessions.json"
+
+
+def requests_path(sessions_path):
+    """The file where the TUI asks the server to end sessions."""
+    sessions_path = Path(sessions_path)
+    return sessions_path.with_name(sessions_path.stem + "_requests.jsonl")
 
 
 def can(role, permission):
@@ -190,24 +203,103 @@ class UserStore:
 
 
 class SessionManager:
-    """Random session tokens with an expiry, plus a lockout after repeated failed logins."""
+    """
+    Random session tokens with an expiry, plus a lockout after repeated failed logins.
+    With a path (the web server), the live sessions are shared with the TUI: see the
+    module docstring. Without one (tests), sessions stay in memory only.
+    """
 
-    def __init__(self, lifetime=SESSION_SECONDS, clock=time.time):
+    PUBLISH_SECONDS = 30  # how often a last-activity change alone is written for the TUI
+
+    def __init__(self, lifetime=SESSION_SECONDS, clock=time.time, path=None):
         self.lifetime = lifetime
         self.clock = clock
+        self.path = Path(path) if path else None
         self._sessions = {}
         self._failures = []
         self._locked_until = 0.0
         self._lock = threading.Lock()
+        self._offset = 0
+        self._published = 0.0
+        if self.path:
+            # A new server starts with no sessions: old requests no longer apply
+            try:
+                os.remove(requests_path(self.path))
+            except OSError:
+                pass
+            with self._lock:
+                self._publish(force=True)
+
+    def _publish(self, force=False):
+        """Writes the live sessions (no tokens) for the TUI. Call with the lock held."""
+        if not self.path:
+            return
+        now = self.clock()
+        if not force and now - self._published < self.PUBLISH_SECONDS:
+            return
+        sessions = sorted((dict(s) for s in self._sessions.values()), key=lambda s: s["created"], reverse=True)
+        try:
+            _write_private(self.path, json.dumps({"updated": now, "sessions": sessions}, indent=2))
+            self._published = now
+        except OSError:
+            pass  # The TUI view is a convenience: never fail a request for it
+
+    def _apply_requests(self):
+        """Ends the sessions the TUI asked to end. Call with the lock held."""
+        if not self.path:
+            return
+        req = requests_path(self.path)
+        try:
+            size = os.stat(req).st_size
+        except OSError:
+            self._offset = 0
+            return
+        if size < self._offset:
+            self._offset = 0
+        if size == self._offset:
+            return
+        try:
+            with open(req, "rb") as f:
+                f.seek(self._offset)
+                data = f.read(size - self._offset)
+        except OSError:
+            return
+        complete = data[:data.rfind(b"\n") + 1]  # a line still being written waits for the next call
+        self._offset += len(complete)
+        changed = False
+        for line in complete.splitlines():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(r, dict):
+                continue
+            for token, s in list(self._sessions.items()):
+                if (r.get("id") and s["id"] == r["id"]) or (r.get("user") and s["user"] == r["user"]):
+                    del self._sessions[token]
+                    changed = True
+        if changed:
+            self._publish(force=True)
+
+    def close(self):
+        """Server stopped: removes the shared files."""
+        if self.path:
+            for p in (self.path, requests_path(self.path)):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
 
     def create(self, user, ip=""):
         token = secrets.token_urlsafe(32)
         now = self.clock()
         with self._lock:
+            self._apply_requests()
             self._sessions[token] = {
                 "id": secrets.token_hex(8), "user": user, "ip": ip,
                 "created": now, "last_seen": now, "expires": now + self.lifetime,
             }
+            self._publish(force=True)
         return token
 
     def get(self, token):
@@ -215,14 +307,17 @@ class SessionManager:
         if not token:
             return None
         with self._lock:
+            self._apply_requests()
             s = self._sessions.get(token)
             if s is None:
                 return None
             now = self.clock()
             if now > s["expires"]:
                 del self._sessions[token]
+                self._publish(force=True)
                 return None
             s["last_seen"] = now
+            self._publish()
             return s["user"]
 
     def session_id(self, token):
@@ -232,7 +327,10 @@ class SessionManager:
 
     def revoke(self, token):
         with self._lock:
-            return self._sessions.pop(token, None)
+            s = self._sessions.pop(token, None)
+            if s:
+                self._publish(force=True)
+            return s
 
     def revoke_id(self, session_id):
         """Ends the session with this public id. Returns its user, or None."""
@@ -240,18 +338,23 @@ class SessionManager:
             for token, s in list(self._sessions.items()):
                 if s["id"] == session_id:
                     del self._sessions[token]
+                    self._publish(force=True)
                     return s["user"]
         return None
 
     def revoke_user(self, user):
         with self._lock:
-            for token in [t for t, s in self._sessions.items() if s["user"] == user]:
+            tokens = [t for t, s in self._sessions.items() if s["user"] == user]
+            for token in tokens:
                 del self._sessions[token]
+            if tokens:
+                self._publish(force=True)
 
     def active(self):
         """Live sessions without their tokens, newest first."""
         now = self.clock()
         with self._lock:
+            self._apply_requests()
             live = [dict(s) for s in self._sessions.values() if s["expires"] >= now]
         return sorted(live, key=lambda s: s["created"], reverse=True)
 
@@ -271,6 +374,73 @@ class SessionManager:
     def record_success(self):
         with self._lock:
             self._failures = []
+
+
+class WebSessionsView:
+    """
+    The TUI's view of the web server's sessions. Reads the file the server writes,
+    and asks the server to end sessions through the requests file.
+    """
+
+    def __init__(self, path=None, clock=time.time):
+        self.path = Path(path) if path else default_sessions_path()
+        self.clock = clock
+
+    def _requests(self):
+        try:
+            with open(requests_path(self.path), "r", encoding="utf-8") as f:
+                lines = f.readlines()
+        except OSError:
+            return []
+        result = []
+        for line in lines:
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(r, dict):
+                result.append(r)
+        return result
+
+    def list(self):
+        """
+        (updated, sessions): when the server last wrote the file (None when the
+        server is not running) and its live sessions, newest first, without the
+        ones already asked to end.
+        """
+        data = read_json(self.path, None)
+        if not isinstance(data, dict) or not isinstance(data.get("sessions"), list):
+            return None, []
+        now = self.clock()
+        ended = self._requests()
+        result = []
+        for s in data["sessions"]:
+            if not isinstance(s, dict) or s.get("expires", 0) < now:
+                continue
+            if any(r.get("id") == s.get("id") or
+                   (r.get("user") == s.get("user") and r.get("time", 0) >= s.get("created", 0)) for r in ended):
+                continue
+            result.append(s)
+        return data.get("updated"), result
+
+    def _request(self, **fields):
+        line = json.dumps({**fields, "time": self.clock()}, sort_keys=True) + "\n"
+        req = requests_path(self.path)
+        req.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(req, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write(line)
+
+    def end(self, session_id):
+        """Asks the server to end one session. False when there is no such session."""
+        if not any(s.get("id") == session_id for s in self.list()[1]):
+            return False
+        self._request(id=session_id)
+        return True
+
+    def end_user(self, user):
+        """Asks the server to end every session of this user."""
+        self._request(user=user)
 
 
 class HistoryLog:
