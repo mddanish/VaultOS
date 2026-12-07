@@ -50,10 +50,11 @@ vaultos = "main:main"
 
 [tool.setuptools]
 py-modules = ["main", "docker_manager", "config", "expiry_store", "storage", "templates"]
-packages = ["ui", "web"]
+# web.static holds the web page (no Python code); it is listed so setuptools ships it
+packages = ["ui", "web", "web.static"]
 
 [tool.setuptools.package-data]
-web = ["static/*"]
+"web.static" = ["*.html", "*.js", "*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
