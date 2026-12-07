@@ -16,7 +16,7 @@ Both interfaces manage the same containers. Use the TUI for full control on the 
 | Create: network (bridge / host) | Yes | Yes |
 | Create: CPU cores, memory | Yes | Yes |
 | Create: desktop login, harden, GPU | Yes | Yes |
-| Create: custom username, home folder mapping | Yes | No |
+| Create: custom username, home folder mapping | Yes | Yes |
 | Templates | Yes | Yes (operator, admin; same file) |
 | Change expiry / never expire | Yes | Yes (operator, admin) |
 | Container logs | Yes | Yes (operator, admin) |

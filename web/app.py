@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from config import NETWORK_MODES, OS_DESKTOP_MAP, VERSION, get_desktop_label, parse_timer_seconds
+from config import NETWORK_MODES, OS_DESKTOP_MAP, VERSION, get_desktop_label, parse_timer_seconds, validate_username
 from docker_manager import display_name, get_host_port, get_network_mode, get_os_desktop, has_gpu, is_hardened
 from web.auth import DEFAULT_ADMIN, ROLES, can
 from templates import TemplateStore, template_from_config
@@ -115,6 +115,10 @@ class CreateBody(BaseModel):
     memory_gb: float = 1
     web_user: str = Field(default="", max_length=32)
     web_password: str = Field(default="", max_length=256)
+    # Persistent only, like the TUI's Advanced step: desktop user name and its home folder on the host
+    advanced: bool = False
+    username: str = Field(default="", max_length=32)
+    homedir: str = Field(default="", max_length=4096)
 
 
 def container_row(manager, c, now):
@@ -161,6 +165,12 @@ def create_config(body: CreateBody):
         if not body.volume or not body.volume.strip():
             raise ValueError("Volume path is required for persistent containers.")
         config["volume"] = body.volume.strip()
+        if body.advanced:
+            if not body.username.strip() or not body.homedir.strip():
+                raise ValueError("Username and home folder are required for advanced options.")
+            config["advanced"] = True
+            config["username"] = validate_username(body.username.strip())
+            config["homedir"] = body.homedir.strip()
     return config
 
 

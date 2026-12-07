@@ -125,7 +125,7 @@ Both interfaces manage the same containers and can run at the same time.
 |---------|:---:|:---:|
 | List, open, start, stop, delete | ✅ | ✅ |
 | Create (mode, OS/desktop, custom image, network, CPU, memory, login, harden, GPU) | ✅ | ✅ |
-| Custom username and home folder (Advanced) | ✅ | ❌ |
+| Custom username and home folder (Advanced) | ✅ | ✅ |
 | Live CPU / memory | ✅ | ✅ |
 | Docker status and downloaded VaultOS images | ✅ | ✅ |
 | Change expiry / never expire | ✅ | ✅ |
@@ -201,6 +201,7 @@ python main.py web            # or: vaultos web
 *   **Sessions** tab (admin): who is logged in, from which IP, since when and last activity. *End session* logs a user out.
 *   **History** tab (admin): logins (including failed ones), logouts, desktop opens and every action, with time, user, target, IP and result. Filter by user. Passwords are never logged. The history is kept in `~/.vaultos/web_history.jsonl`.
 *   **App Store** tab: every desktop (webtop and Kali Linux) as *Downloaded*, *Available* and *Updates* cards. *Check for updates* compares downloaded desktops with the registry (cached 10 minutes). Operators and admins can *Download*, *Update*, *Update all* and *Remove* (not for images in use). Downloads run one at a time on the server with a percentage and progress bar, keep running when the page is closed, and are logged in *History*. Viewers see the store but cannot change it.
+*   **Advanced options** (persistent mode): the create form's *Advanced options* switch sets a custom desktop user name and a host folder mounted as its home, like the TUI wizard's Advanced step.
 *   **Templates** (operator, admin): the create form can *Use template* to fill in its settings, *Save settings as template* when you click Create, and delete a template. Same `~/.vaultos/templates.json` as the TUI wizard; name, port and the login password are never saved.
 *   **CPU / Memory** (every role): live CPU % and memory use / limit of running containers with small bars, updated every 5 seconds (one sample is shared by all users).
 *   **More actions** (⋮, operator, admin): *Logs*, *Change expiry* and *Delete*.

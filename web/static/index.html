@@ -365,6 +365,22 @@
               <label class="form-label">Host folder</label>
               <input name="volume" class="form-control" placeholder="/home/me/vault-data">
             </div>
+            <div class="col-12 needs-volume">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" name="advanced" id="create-advanced">
+                <label class="form-check-label" for="create-advanced">Advanced options <span class="text-muted-green d-block small">Custom desktop user name and its home folder on the host</span></label>
+              </div>
+            </div>
+            <div class="col-md-6 needs-volume needs-advanced">
+              <label class="form-label">Username</label>
+              <input name="username" class="form-control" maxlength="32" placeholder="devuser" autocomplete="off">
+              <div class="form-text">Lowercase letters, digits, '_' or '-' (not abc or root).</div>
+            </div>
+            <div class="col-md-6 needs-volume needs-advanced">
+              <label class="form-label">Home folder</label>
+              <input name="homedir" class="form-control" placeholder="/home/me/devuser-home">
+              <div class="form-text">Host folder mounted as /home/&lt;username&gt;.</div>
+            </div>
           </div>
 
           <div class="needs-os">
