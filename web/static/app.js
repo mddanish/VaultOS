@@ -823,6 +823,50 @@ function resetCreateForm() {
   updateModeFields();
   $("#create-error").classList.add("d-none");
   $("#create-progress").classList.add("d-none");
+  loadTemplates().catch(fail);
+}
+
+// ---------- templates ----------
+
+let templates = [];
+
+async function loadTemplates(selected) {
+  templates = await api("GET", "/api/templates");
+  const select = $("#template-select");
+  select.replaceChildren(new Option("None", ""), ...templates.map((t) => new Option(t.name, t.name)));
+  select.value = templates.some((t) => t.name === selected) ? selected : "";
+  $("#template-delete").disabled = !select.value;
+}
+
+// Fills the create form from template settings (same keys as the TUI wizard)
+function applyTemplate(t) {
+  const form = $("#create-form");
+  // Fields the template does not set go back to their defaults; name, port and password stay
+  const defaults = { cpus: "2", memory_gb: "1", web_user: "", timer: "", image: "", volume: "" };
+  for (const [k, v] of Object.entries(defaults)) form[k].value = k in t ? String(t[k]) : v;
+  form.harden.checked = Boolean(t.harden);
+  form.gpu.checked = Boolean(t.gpu);
+  const mode = ["default", "persistent", "ephemeral"].includes(t.type) ? t.type : "default";
+  $(`#mode-${mode}`).checked = true;
+  if (["bridge", "host"].includes(t.network)) form.network.value = t.network;
+  if (t.os in options.os) {
+    form.os.value = t.os;
+    fillDesktops();
+    if (options.os[t.os].some((d) => d.value === t.desktop)) form.desktop.value = t.desktop;
+  }
+  updateModeFields();
+}
+
+// The settings a template keeps (the server drops anything else)
+function templateSettings(body) {
+  const keep = ["type", "network", "harden", "gpu", "cpus", "memory_gb", "web_user", "os", "desktop", "image", "timer", "volume"];
+  const settings = {};
+  for (const k of keep) {
+    if (body[k] === undefined || body[k] === null || body[k] === "") continue;
+    // Numbers as text, like the TUI wizard stores them
+    settings[k] = typeof body[k] === "number" ? String(body[k]) : body[k];
+  }
+  return settings;
 }
 
 async function createContainer(event) {
@@ -844,6 +888,16 @@ async function createContainer(event) {
     error.textContent = "Enter a name and a port.";
     error.classList.remove("d-none");
     return;
+  }
+  const saveName = $("#template-save").value.trim();
+  if (saveName) {
+    // Like the TUI: a template that cannot be saved does not stop the create
+    try {
+      const t = await api("POST", "/api/templates", { name: saveName, settings: templateSettings(body) });
+      toast(`Template ${t.name} saved.`);
+    } catch (e) {
+      fail(new Error(`Template not saved: ${e.message}`));
+    }
   }
   const submit = form.querySelector("[type=submit]");
   submit.disabled = true;
@@ -1021,6 +1075,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("#create-modal").addEventListener("shown.bs.modal", () => $("#create-form [name=name]").focus());
   $$("#create-form [name=type]").forEach((r) => r.addEventListener("change", updateModeFields));
   $("#create-form").addEventListener("submit", createContainer);
+  $("#template-select").addEventListener("change", (e) => {
+    $("#template-delete").disabled = !e.target.value;
+    const t = templates.find((x) => x.name === e.target.value);
+    if (t) applyTemplate(t.settings);
+  });
+  $("#template-delete").addEventListener("click", async () => {
+    const name = $("#template-select").value;
+    if (!name) return;
+    try {
+      await api("DELETE", `/api/templates/${encodeURIComponent(name)}`);
+      toast(`Template ${name} deleted.`);
+      await loadTemplates();
+    } catch (err) {
+      fail(err);
+    }
+  });
   updateModeFields();
 
   $("#container-search").addEventListener("input", renderContainers);

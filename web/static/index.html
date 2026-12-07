@@ -320,6 +320,22 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
+          <div class="form-section">Template</div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Use template <span class="text-muted-green">(optional)</span></label>
+              <div class="input-group">
+                <select class="form-select" id="template-select"><option value="">None</option></select>
+                <button type="button" class="btn btn-outline-danger" id="template-delete" title="Delete template" aria-label="Delete template" disabled><i class="bi bi-trash3"></i></button>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Save settings as template <span class="text-muted-green">(optional)</span></label>
+              <input class="form-control" id="template-save" maxlength="40" placeholder="template name" autocomplete="off">
+            </div>
+            <div class="col-12 form-text mt-1">Templates are shared with the TUI wizard. Name, port and the login password are never saved.</div>
+          </div>
+
           <div class="form-section">Basics</div>
           <div class="row g-3">
             <div class="col-md-6">

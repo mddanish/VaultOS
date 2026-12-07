@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import main  # noqa: E402
 from web import cli  # noqa: E402
+from templates import TemplateStore  # noqa: E402
 from web.app import create_app  # noqa: E402
 from web.auth import (  # noqa: E402
     LOCKOUT_SECONDS, MAX_FAILURES, HistoryLog, SessionManager, UserStore, can,
@@ -780,6 +781,78 @@ class TestStats(WebCase):
         r = self.as_user("vic").get("/api/stats")
         self.assertEqual(r.status_code, 503)
         self.assertIn("socket missing", r.json()["error"])
+
+
+class TestTemplates(WebCase):
+    def setUp(self):
+        super().setUp()
+        self.tpl_path = os.path.join(self.tmp.name, "templates.json")
+        self.app = create_app(self.manager, self.users, self.sessions, self.history,
+                              templates=lambda: TemplateStore(self.tpl_path))
+        self.client = TestClient(self.app)
+
+    def test_save_list_delete(self):
+        client = self.as_user("olive")
+        settings = {"type": "ephemeral", "os": "kali", "desktop": "xfce", "timer": "2h", "cpus": 4,
+                    "harden": True, "gpu": False, "name": "box", "port": 4001, "web_password": "secret!!"}
+        r = client.post("/api/templates", json={"name": " Pentest ", "settings": settings}, headers=H)
+        self.assertEqual(r.status_code, 201, r.text)
+        self.assertEqual(r.json(), {"name": "Pentest"})
+        listed = client.get("/api/templates").json()
+        self.assertEqual(listed, [{"name": "Pentest", "settings": {
+            "type": "ephemeral", "os": "kali", "desktop": "xfce", "timer": "2h", "cpus": 4,
+            "harden": True, "gpu": False}}])  # Name, port and password are never stored
+        with open(self.tpl_path) as f:
+            self.assertNotIn("secret!!", f.read())
+        r = client.delete("/api/templates/Pentest", headers=H)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(client.get("/api/templates").json(), [])
+        self.assertEqual([a for a in self.actions() if "template" in a[1]],
+                         [("olive", "save template", "Pentest", True), ("olive", "delete template", "Pentest", True)])
+
+    def test_shared_with_tui(self):
+        TemplateStore(self.tpl_path).save("From TUI", {"type": "persistent", "volume": "/data", "advanced": True,
+                                                       "username": "dev", "homedir": "/home/me"})
+        listed = self.as_user("admin").get("/api/templates").json()
+        self.assertEqual(listed[0]["name"], "From TUI")
+        self.assertEqual(listed[0]["settings"]["username"], "dev")
+
+    def test_validation(self):
+        client = self.as_user("olive")
+        cases = [
+            {"name": "bad/name", "settings": {}},
+            {"name": "", "settings": {}},
+            {"name": "x" * 41, "settings": {}},
+            {"name": "ok", "settings": {"volume": "x" * 256}},
+            {"name": "ok", "settings": {"os": ["list"]}},
+            {"name": "ok", "settings": {"os": {"nested": 1}}},
+            {"name": "ok", "settings": {f"k{n}": 1 for n in range(31)}},
+            {"name": "ok"},
+        ]
+        for body in cases:
+            r = client.post("/api/templates", json=body, headers=H)
+            self.assertEqual(r.status_code, 400, body)
+        self.assertEqual(client.get("/api/templates").json(), [])
+        self.assertEqual(client.delete("/api/templates/missing", headers=H).status_code, 404)
+
+    def test_permissions(self):
+        vic = self.as_user("vic")
+        self.assertEqual(vic.get("/api/templates").status_code, 403)
+        self.assertEqual(vic.post("/api/templates", json={"name": "a", "settings": {}}, headers=H).status_code, 403)
+        self.assertEqual(vic.delete("/api/templates/a", headers=H).status_code, 403)
+        olive = self.as_user("olive")
+        self.assertEqual(olive.post("/api/templates", json={"name": "a", "settings": {}}).status_code, 403)  # No CSRF
+        self.assertEqual(TestClient(self.app).get("/api/templates").status_code, 401)
+        self.assertFalse(os.path.exists(self.tpl_path))
+
+    def test_unreadable_store(self):
+        def broken():
+            raise PermissionError("denied")
+        app = create_app(self.manager, self.users, self.sessions, self.history, templates=broken)
+        client = self.login("admin", TestClient(app))
+        r = client.get("/api/templates")
+        self.assertEqual(r.status_code, 500)
+        self.assertIn("Could not read templates", r.json()["error"])
 
 
 if __name__ == "__main__":
