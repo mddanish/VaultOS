@@ -53,8 +53,8 @@ All options are described in [Desktop Options](Desktop-Options).
 
 ## Image manager (`i`)
 
-* **Installed** tab: VaultOS images (webtop, Kali Linux and `vaultos-custom-*`), their size and whether a container uses them. Remove one image, or *Remove unused* to free disk space. Images that a container uses are kept.
-* **App Store** tab: every OS / desktop for this machine (webtop and Kali Linux), in three lists:
+* **Installed** tab: VaultOS images (webtop, Kali Linux, apps and `vaultos-custom-*`), their size and whether a container uses them. Remove one image, or *Remove unused* to free disk space. Images that a container uses are kept.
+* **App Store** tab: every OS / desktop and app for this machine (webtop, Kali Linux and the [apps](Desktop-Options#apps)), in three lists:
   * *Downloaded*: desktops on this machine, with size, *in use*, and *update available* or *up to date*.
   * *Available*: desktops not downloaded yet.
   * *Updates*: downloaded desktops with a newer image in the registry. The check runs when the tab opens and when you press *Check Updates*.

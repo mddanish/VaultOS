@@ -12,7 +12,7 @@ let currentView = null;
 
 const VIEWS = {
   containers: { title: "Containers", subtitle: "Desktop containers on this Docker host." },
-  store: { title: "App Store", subtitle: "Download desktops ahead of time and keep them up to date." },
+  store: { title: "App Store", subtitle: "Download desktops and apps ahead of time and keep them up to date." },
   docker: { title: "Docker", subtitle: "Docker status and the VaultOS images on this host." },
   users: { title: "Users", subtitle: "Who can log in, and what they can do.", admin: true },
   sessions: { title: "Sessions", subtitle: "Users logged in now.", admin: true },
@@ -181,7 +181,17 @@ function label(value) {
 const OS_NAMES = { kali: "Kali Linux" };
 
 function osLabel(value) {
-  return OS_NAMES[value] || label(value);
+  return (options && options.os_labels && options.os_labels[value]) || OS_NAMES[value] || label(value);
+}
+
+// App groups (browser, developer, ...) hold single-app images; the "desktop" is the app
+function isApp(os) {
+  return Boolean(options && options.apps && options.apps.includes(os));
+}
+
+function desktopLabel(os, desktop) {
+  const known = options && options.os[os] && options.os[os].find((d) => d.value === desktop);
+  return known ? known.label : label(desktop);
 }
 
 function formatBytes(n) {
@@ -354,7 +364,7 @@ function renderContainers() {
     status.appendChild(el("span", `pill pill-${c.status}`, c.status));
 
     const os = el("td");
-    os.append(el("div", "fw-semibold", osLabel(c.os)), el("div", "cell-sub cell-sub-plain", label(c.desktop)));
+    os.append(el("div", "fw-semibold", osLabel(c.os)), el("div", "cell-sub cell-sub-plain", desktopLabel(c.os, c.desktop)));
 
     const port = el("td");
     if (c.port) {
@@ -614,10 +624,12 @@ function appCard(e) {
   card.dataset.image = e.image;
 
   const head = el("div", "app-head");
-  const known = ["alpine", "arch", "debian", "fedora", "ubuntu", "kali"].includes(e.os);
-  head.appendChild(el("div", `app-logo os-${known ? e.os : "other"}`, label(e.os).slice(0, 2)));
+  const known = ["alpine", "arch", "debian", "fedora", "ubuntu", "kali"].includes(e.os) || isApp(e.os);
+  const title = isApp(e.os) ? desktopLabel(e.os, e.desktop) : osLabel(e.os);
+  head.appendChild(el("div", `app-logo os-${known ? e.os : "other"}`, title.slice(0, 2)));
   const names = el("div");
-  names.append(el("div", "app-title", osLabel(e.os)), el("div", "app-desktop", label(e.desktop)));
+  names.append(el("div", "app-title", title),
+    el("div", "app-desktop", isApp(e.os) ? `${osLabel(e.os)} app` : desktopLabel(e.os, e.desktop)));
   head.appendChild(names);
 
   const meta = el("div", "app-meta");
@@ -684,7 +696,7 @@ async function pullImages(images) {
 }
 
 async function removeImage(e) {
-  const name = `${osLabel(e.os)} ${label(e.desktop)}`;
+  const name = isApp(e.os) ? desktopLabel(e.os, e.desktop) : `${osLabel(e.os)} ${desktopLabel(e.os, e.desktop)}`;
   if (!await confirmDialog(`Remove ${name}?`, `${e.image} is deleted from this host. It can be downloaded again.`,
     "Remove")) return;
   await api("POST", "/api/store/remove", { image: e.image });
@@ -807,7 +819,7 @@ async function loadDocker() {
 
 function fillOs() {
   const os = $("#create-form [name=os]");
-  os.replaceChildren(...Object.keys(options.os).map((o) => new Option(osLabel(o), o)));
+  os.replaceChildren(...Object.keys(options.os).map((o) => new Option(isApp(o) ? `${osLabel(o)} (app)` : osLabel(o), o)));
   os.addEventListener("change", fillDesktops);
   fillDesktops();
 }
@@ -816,6 +828,8 @@ function fillDesktops() {
   const os = $("#create-form [name=os]").value;
   const desktop = $("#create-form [name=desktop]");
   desktop.replaceChildren(...options.os[os].map((d) => new Option(d.label, d.value)));
+  $("#desktop-label").textContent = isApp(os) ? "App" : "Desktop";
+  updateModeFields();
 }
 
 function selectedMode() {
@@ -827,7 +841,11 @@ function updateModeFields() {
   $$(".needs-os").forEach((e) => e.classList.toggle("d-none", mode === "default"));
   $$(".needs-timer").forEach((e) => e.classList.toggle("d-none", mode !== "ephemeral"));
   $$(".needs-volume").forEach((e) => e.classList.toggle("d-none", mode !== "persistent"));
-  const advanced = mode === "persistent" && $("#create-advanced").checked;
+  // A custom user and home folder are for desktops, not single-app images
+  const app = mode !== "default" && isApp($("#create-form [name=os]").value);
+  $("#create-advanced").disabled = app;
+  if (app) $("#create-advanced").checked = false;
+  const advanced = mode === "persistent" && !app && $("#create-advanced").checked;
   $$(".needs-advanced").forEach((e) => e.classList.toggle("d-none", !advanced));
 }
 

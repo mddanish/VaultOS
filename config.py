@@ -1,7 +1,7 @@
 import re
 
 # Keep in sync with pyproject.toml (checked by tests/test_version.py)
-VERSION = "1.23.1"
+VERSION = "1.24.0"
 
 # Supported webtop tags. Enterprise Linux ("el") tags are deprecated upstream
 # (linuxserver/docker-webtop, 07.05.26) and are no longer offered.
@@ -14,6 +14,28 @@ OS_DESKTOP_MAP = {
     "kali": ["xfce"],
 }
 
+# Single-app images from LinuxServer.io on the same Selkies base as webtop: they
+# serve the app on HTTPS 3001 and keep settings in /config. Each app is its own
+# repository with one multi-arch "latest" tag. Grouped like an OS, with the app
+# as the "desktop", so the wizard, list, labels and App Store work unchanged.
+APP_GROUPS = {
+    "browser": ["firefox", "chromium", "brave", "librewolf", "ungoogled-chromium", "zen"],
+    "developer": ["vscodium", "vscode", "github-desktop", "gitqlient", "sqlitebrowser"],
+    "security": ["wireshark", "remmina", "keepassxc"],
+    "office": ["libreoffice", "thunderbird", "obsidian"],
+}
+OS_DESKTOP_MAP.update(APP_GROUPS)
+APP_REPO_PREFIX = "lscr.io/linuxserver/"
+APP_TAG = "latest"
+APP_LABELS = {
+    "firefox": "Firefox", "chromium": "Chromium", "brave": "Brave", "librewolf": "LibreWolf",
+    "ungoogled-chromium": "Ungoogled Chromium", "zen": "Zen Browser",
+    "vscodium": "VSCodium", "vscode": "VS Code", "github-desktop": "GitHub Desktop",
+    "gitqlient": "GitQlient", "sqlitebrowser": "DB Browser for SQLite",
+    "wireshark": "Wireshark", "remmina": "Remmina", "keepassxc": "KeePassXC",
+    "libreoffice": "LibreOffice", "thunderbird": "Thunderbird", "obsidian": "Obsidian",
+}
+
 OS_OPTIONS = [
     ("Alpine", "alpine"),
     ("Arch", "arch"),
@@ -21,6 +43,10 @@ OS_OPTIONS = [
     ("Fedora", "fedora"),
     ("Ubuntu", "ubuntu"),
     ("Kali Linux", "kali"),
+    ("Browser (app)", "browser"),
+    ("Developer (app)", "developer"),
+    ("Security (app)", "security"),
+    ("Office (app)", "office"),
 ]
 
 WEBTOP_REPO = "lscr.io/linuxserver/webtop"
@@ -62,9 +88,16 @@ USERNAME_PATTERN = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 RESERVED_USERNAMES = {"abc", "root"}
 
 
+def is_app_group(os_name):
+    """True for a single-app group (browser, developer, ...), False for a desktop OS."""
+    return os_name in APP_GROUPS
+
+
 def get_desktop_label(key):
     if not key:
         return "Unknown"
+    if key in APP_LABELS:
+        return APP_LABELS[key]
     return key.upper() if len(key) <= 3 else key.capitalize()
 
 
@@ -104,8 +137,8 @@ def validate_port(port):
 
 def image_tag_for(os_name, desktop, arch):
     """Returns the webtop tag for an OS/desktop pair (Kali: a name for custom-user builds)."""
-    if os_name == "kali":
-        return f"{arch}-kali-{desktop}"
+    if os_name == "kali" or is_app_group(os_name):
+        return f"{arch}-{os_name}-{desktop}"
     if os_name == "alpine" and desktop == "xfce":
         return "latest"
     return f"{arch}-{os_name}-{desktop}"
@@ -115,13 +148,29 @@ def image_ref_for(os_name, desktop, arch):
     """Full image reference for an OS/desktop pair."""
     if os_name == "kali":
         return f"{KALI_REPO}:{KALI_TAG}"
+    if is_app_group(os_name):
+        return f"{APP_REPO_PREFIX}{desktop}:{APP_TAG}"
     return f"{WEBTOP_REPO}:{image_tag_for(os_name, desktop, arch)}"
+
+
+def app_for_image(image_ref):
+    """(group, app) for an app image reference, or None."""
+    if not image_ref or not image_ref.startswith(APP_REPO_PREFIX):
+        return None
+    repo = image_ref[len(APP_REPO_PREFIX):].split(":", 1)[0]
+    for group, apps in APP_GROUPS.items():
+        if repo in apps:
+            return group, repo
+    return None
 
 
 def parse_os_desktop_from_tag(image_ref):
     """Best-effort (os, desktop) from a webtop or Kali image reference. Returns ('N/A', 'N/A') if unknown."""
     if image_ref and image_ref.startswith(KALI_REPO + ":"):
         return "kali", "xfce"
+    app = app_for_image(image_ref)
+    if app:
+        return app
     if not image_ref or not image_ref.startswith(WEBTOP_REPO + ":"):
         return "N/A", "N/A"
     tag = image_ref.rsplit(":", 1)[-1]
@@ -165,6 +214,8 @@ def catalog_entries(arch):
 
 
 OS_LABELS = dict((value, label) for label, value in OS_OPTIONS)
+# Shorter names for the container list and App Store
+OS_LABELS.update({"browser": "Browser", "developer": "Developer", "security": "Security", "office": "Office"})
 
 
 def format_os_label(os_name):

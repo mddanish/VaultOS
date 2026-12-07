@@ -20,7 +20,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from config import NETWORK_MODES, OS_DESKTOP_MAP, VERSION, get_desktop_label, parse_timer_seconds, validate_username
+from config import (
+    APP_GROUPS, NETWORK_MODES, OS_DESKTOP_MAP, OS_LABELS, VERSION, get_desktop_label, parse_timer_seconds,
+    validate_username,
+)
 from docker_manager import (
     display_name, get_host_port, get_network_mode, get_os_desktop, get_shell_user, has_gpu, is_hardened,
 )
@@ -317,6 +320,8 @@ def create_app(manager, users, sessions, history, clock=time.time, jobs=None, te
     def options():
         return {
             "os": {o: [{"value": d, "label": get_desktop_label(d)} for d in ds] for o, ds in OS_DESKTOP_MAP.items()},
+            "os_labels": {o: OS_LABELS.get(o, o) for o in OS_DESKTOP_MAP},
+            "apps": list(APP_GROUPS),
             "networks": list(NETWORK_MODES),
             "modes": list(MODES),
             "roles": list(ROLES),

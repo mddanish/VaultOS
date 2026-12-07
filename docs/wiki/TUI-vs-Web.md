@@ -12,7 +12,7 @@ Both interfaces manage the same containers. Use the TUI for full control on the 
 | Open desktop | Yes (opens your browser) | Yes (new tab, logged in History) |
 | Start / stop / delete | Yes | Yes (operator, admin) |
 | Create: Default / Ephemeral / Persistent mode | Yes | Yes |
-| Create: OS and desktop, custom image | Yes | Yes |
+| Create: OS and desktop, app, custom image | Yes | Yes |
 | Create: network (bridge / host) | Yes | Yes |
 | Create: CPU cores, memory | Yes | Yes |
 | Create: desktop login, harden, GPU | Yes | Yes |
