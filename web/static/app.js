@@ -12,6 +12,7 @@ let currentView = null;
 
 const VIEWS = {
   containers: { title: "Containers", subtitle: "Desktop containers on this Docker host." },
+  store: { title: "App Store", subtitle: "Download desktops ahead of time and keep them up to date." },
   docker: { title: "Docker", subtitle: "Docker status and the VaultOS images on this host." },
   users: { title: "Users", subtitle: "Who can log in, and what they can do.", admin: true },
   sessions: { title: "Sessions", subtitle: "Users logged in now.", admin: true },
@@ -208,7 +209,7 @@ async function route() {
 
 async function reload() {
   const loaders = {
-    containers: loadContainers, docker: loadDocker, users: loadUsers, sessions: loadSessions, history: loadHistory,
+    containers: loadContainers, store: loadStore, docker: loadDocker, users: loadUsers, sessions: loadSessions, history: loadHistory,
   };
   if (loaders[currentView]) await loaders[currentView]().catch(fail);
 }
@@ -364,6 +365,208 @@ async function openDesktop(c) {
   } catch (e) {
     if (tab) tab.close();
     fail(e);
+  }
+}
+
+// ---------- app store ----------
+
+const store = { entries: [], jobs: [], checked: null, tab: "downloaded", polling: null, autoChecked: false };
+
+function jobFor(image) {
+  return store.jobs.find((j) => j.image === image && (j.state === "queued" || j.state === "running"));
+}
+
+async function loadStore() {
+  const error = $("#store-error");
+  try {
+    const data = await api("GET", "/api/store");
+    Object.assign(store, { entries: data.entries, jobs: data.jobs, checked: data.checked });
+    error.classList.add("d-none");
+  } catch (e) {
+    error.textContent = e.message;
+    error.classList.remove("d-none");
+    store.entries = [];
+  }
+  renderStore();
+  if (store.jobs.some((j) => j.state === "queued" || j.state === "running")) startPolling();
+  // The first visit checks for updates once (it asks the registry, so not on every load)
+  if (!store.autoChecked && store.checked === null && store.entries.some((e) => e.downloaded)) {
+    store.autoChecked = true;
+    checkUpdates(false);
+  }
+}
+
+function storeLists() {
+  const downloaded = store.entries.filter((e) => e.downloaded);
+  return {
+    downloaded,
+    available: store.entries.filter((e) => !e.downloaded),
+    updates: downloaded.filter((e) => e.update === true),
+  };
+}
+
+function renderStore() {
+  const lists = storeLists();
+  for (const k of Object.keys(lists)) $(`#count-${k}`).textContent = lists[k].length;
+  $$(".store-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === store.tab));
+  $("#store-update-all").classList.toggle("d-none", !can.manage() || store.tab !== "updates" || !lists.updates.length);
+  $("#store-checked").textContent = store.checked
+    ? `Checked ${new Date(store.checked * 1000).toLocaleTimeString()}` : "";
+  const cards = $("#store-cards");
+  cards.replaceChildren();
+  const list = lists[store.tab];
+  if (!list.length) {
+    const col = el("div", "col-12");
+    const box = el("div", "store-empty");
+    const text = {
+      downloaded: "No desktops downloaded yet. See Available.",
+      available: "Every desktop is downloaded.",
+      updates: store.checked ? "Every downloaded desktop is up to date." : "Click Check for updates.",
+    }[store.tab];
+    box.append(icon(store.tab === "updates" ? "check2-circle" : "bag"), el("span", "", text));
+    col.appendChild(box);
+    cards.appendChild(col);
+    return;
+  }
+  for (const e of list) cards.appendChild(appCard(e));
+}
+
+function appCard(e) {
+  const col = el("div", "col-md-6 col-xxl-4");
+  const card = el("div", "app-card");
+  card.dataset.image = e.image;
+
+  const head = el("div", "app-head");
+  const known = ["alpine", "arch", "debian", "fedora", "ubuntu", "kali"].includes(e.os);
+  head.appendChild(el("div", `app-logo os-${known ? e.os : "other"}`, label(e.os).slice(0, 2)));
+  const names = el("div");
+  names.append(el("div", "app-title", label(e.os)), el("div", "app-desktop", label(e.desktop)));
+  head.appendChild(names);
+
+  const meta = el("div", "app-meta");
+  if (e.downloaded) {
+    meta.appendChild(el("span", "pill pill-downloaded", `Downloaded · ${formatBytes(e.size)}`));
+    if (e.in_use) meta.appendChild(el("span", "pill pill-running", "In use"));
+    if (e.update === true) meta.appendChild(el("span", "pill pill-update", "Update available"));
+    if (e.update === false) meta.appendChild(el("span", "pill pill-uptodate", "Up to date"));
+  } else {
+    meta.appendChild(el("span", "pill pill-unused", "Not downloaded"));
+  }
+
+  card.append(head, el("div", "app-image", e.image), meta);
+  const job = jobFor(e.image);
+  if (job) card.appendChild(progressBlock(job));
+
+  if (can.manage() && !job) {
+    const actions = el("div", "app-actions");
+    if (!e.downloaded) {
+      actions.appendChild(actionBtn("cloud-arrow-down", "Download", "btn-brand", () => pullImages([e.image])));
+    } else {
+      actions.appendChild(actionBtn("arrow-repeat", e.update === true ? "Update" : "Re-download",
+        e.update === true ? "btn-brand" : "btn-outline-brand", () => pullImages([e.image])));
+      if (!e.in_use) actions.appendChild(actionBtn("trash3", "Remove", "btn-outline-danger", () => removeImage(e)));
+    }
+    card.appendChild(actions);
+  }
+  col.appendChild(card);
+  return col;
+}
+
+function actionBtn(iconName, text, cls, handler) {
+  const b = el("button", `btn ${cls}`);
+  b.type = "button";
+  b.append(icon(iconName), ` ${text}`);
+  b.addEventListener("click", (ev) => busy(ev.currentTarget, handler));
+  return b;
+}
+
+function progressBlock(job) {
+  const box = el("div", "app-progress");
+  const top = el("div", "app-progress-label");
+  const pct = el("span", "percent", job.state === "queued" ? "Queued" : `${job.percent}%`);
+  top.append(pct, el("span", "msg", job.message || ""));
+  const bar = el("div", "progress");
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-label", `Download of ${job.image}`);
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  bar.setAttribute("aria-valuenow", String(job.percent));
+  const fill = el("div", "progress-bar");
+  fill.style.width = `${job.percent}%`;
+  bar.appendChild(fill);
+  box.append(top, bar);
+  return box;
+}
+
+async function pullImages(images) {
+  const res = await api("POST", "/api/store/pull", { images });
+  store.jobs = store.jobs.filter((j) => !res.jobs.some((n) => n.id === j.id)).concat(res.jobs);
+  toast(images.length === 1 ? `Download started: ${images[0]}` : `${images.length} downloads started.`);
+  renderStore();
+  startPolling();
+}
+
+async function removeImage(e) {
+  const name = `${label(e.os)} ${label(e.desktop)}`;
+  if (!await confirmDialog(`Remove ${name}?`, `${e.image} is deleted from this host. It can be downloaded again.`,
+    "Remove")) return;
+  await api("POST", "/api/store/remove", { image: e.image });
+  toast(`Removed ${name}.`);
+  await loadStore();
+}
+
+async function checkUpdates(force) {
+  const button = $("#store-check");
+  button.disabled = true;
+  $("#store-checked").textContent = "Checking...";
+  try {
+    const res = await api("POST", "/api/store/check", { force });
+    store.checked = res.checked;
+    for (const e of store.entries) if (e.image in res.updates) e.update = res.updates[e.image];
+    const n = Object.values(res.updates).filter((v) => v === true).length;
+    if (force) toast(n ? `${n} update${n === 1 ? "" : "s"} available.` : "Every downloaded desktop is up to date.");
+  } catch (e) {
+    fail(e);
+  } finally {
+    button.disabled = false;
+    renderStore();
+  }
+}
+
+function startPolling() {
+  if (store.polling) return;
+  store.polling = setInterval(pollJobs, 1000);
+}
+
+async function pollJobs() {
+  let list;
+  try {
+    list = await api("GET", "/api/store/jobs");
+  } catch (e) {
+    return;
+  }
+  const before = new Map(store.jobs.map((j) => [j.id, j.state]));
+  store.jobs = list;
+  const finished = list.filter((j) => (j.state === "done" || j.state === "failed")
+    && ["queued", "running"].includes(before.get(j.id)));
+  for (const j of finished) {
+    if (j.state === "done") toast(`${j.image}: ${j.result}.`); else toast(`${j.image}: ${j.error}`, true);
+  }
+  const running = list.some((j) => j.state === "queued" || j.state === "running");
+  if (!running) {
+    clearInterval(store.polling);
+    store.polling = null;
+  }
+  if (currentView !== "store") return;
+  if (finished.length) {
+    await loadStore();
+  } else {
+    // Update progress in place, so buttons and scroll position stay
+    for (const j of list.filter((x) => x.state === "queued" || x.state === "running")) {
+      const card = document.querySelector(`.app-card[data-image="${CSS.escape(j.image)}"]`);
+      const old = card && card.querySelector(".app-progress");
+      if (old) old.replaceWith(progressBlock(j));
+    }
   }
 }
 
@@ -644,6 +847,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   }));
 
   $("#history-user").addEventListener("change", () => loadHistory().catch(fail));
+  $$(".store-tab").forEach((t) => t.addEventListener("click", () => { store.tab = t.dataset.tab; renderStore(); }));
+  $("#store-check").addEventListener("click", () => checkUpdates(true));
+  $("#store-update-all").addEventListener("click", (e) => busy(e.currentTarget,
+    () => pullImages(storeLists().updates.map((x) => x.image))));
   $("#user-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));

@@ -21,7 +21,9 @@ Both interfaces manage the same containers. Use the TUI for full control on the 
 | Change expiry / never expire | Yes | No |
 | Container logs | Yes | No |
 | Shell (user or root) | Yes | No |
-| Image manager (installed images, store, updates) | Yes | No |
+| App Store: downloaded / available / updates, download, update, remove | Yes | Yes (operator, admin change images) |
+| Download progress with percentage and bar | Yes | Yes |
+| Remove all unused images | Yes | No |
 | Users and roles | No | Yes |
 | Login, sessions, history | No | Yes |
 | Remote access | No (local terminal) | Yes (see [Security](Security)) |

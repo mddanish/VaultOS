@@ -10,7 +10,9 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from docker.errors import NotFound  # noqa: E402
 from textual.app import App  # noqa: E402
-from textual.widgets import DataTable, Input, Label, RadioButton, Select, TabbedContent  # noqa: E402
+from textual.widgets import (  # noqa: E402
+    Button, DataTable, Input, Label, ProgressBar, RadioButton, Select, Tab, TabbedContent, Tabs,
+)
 
 import docker_manager  # noqa: E402
 from config import catalog_entries, validate_image_ref  # noqa: E402
@@ -81,7 +83,7 @@ class TestManagerStore(unittest.TestCase):
         self.assertFalse(by_image["lscr.io/linuxserver/webtop:amd64-ubuntu-i3"]["downloaded"])
 
     def pull(self, dm, images, ref, new_id):
-        def fake_pull(name, callback):
+        def fake_pull(name, callback, percent=None):
             callback("Pulling")
             images.tags[name] = new_id
         dm._pull_with_progress = fake_pull
@@ -97,7 +99,7 @@ class TestManagerStore(unittest.TestCase):
     def test_pull_failure(self):
         dm, _ = self.make({})
 
-        def broken(name, callback):
+        def broken(name, callback, percent=None):
             raise RuntimeError("manifest unknown")
         dm._pull_with_progress = broken
         with self.assertRaisesRegex(RuntimeError, "manifest unknown"):
@@ -120,7 +122,7 @@ class TestCustomImageCreate(unittest.TestCase):
     def test_custom_image_used(self):
         dm, call = self.create(type="ephemeral", timer="1h", image="ghcr.io/me/desk")
         self.assertEqual(call.args[0], "ghcr.io/me/desk:latest")
-        dm._ensure_image.assert_called_once_with("ghcr.io/me/desk:latest", None)
+        dm._ensure_image.assert_called_once_with("ghcr.io/me/desk:latest", None, None)
         self.assertEqual((call.kwargs["labels"]["vaultos.os"], call.kwargs["labels"]["vaultos.desktop"]),
                          ("custom", "custom"))
 
@@ -205,30 +207,51 @@ class TestWizardCustomImage(unittest.TestCase):
             self.assertEqual(self.run_wizard(steps, store)["image"], "ghcr.io/me/desk:2")
 
 
+KDE = "lscr.io/linuxserver/webtop:amd64-alpine-kde"
+
+
 class FakeStoreManager:
-    def __init__(self, fail=()):
+    def __init__(self, fail=(), updates=None, in_use=()):
         self.entries = [
-            {"os": o, "desktop": d, "image": r, "downloaded": r == LATEST, "size": 5, "in_use": False}
+            {"os": o, "desktop": d, "image": r, "downloaded": r == LATEST, "size": 5, "in_use": r in in_use}
             for o, d, r in catalog_entries("amd64")
         ]
         self.pulled = []
+        self.removed = []
+        self.checked = []
+        self.percents = []
         self.fail = set(fail)
+        self.update_result = updates if updates is not None else {LATEST: True}
 
     def list_images(self):
-        return []
+        return [{"id": "sha256:" + e["image"], "tags": [e["image"]], "size": 5, "created": "",
+                 "in_use": e["in_use"]} for e in self.entries if e["downloaded"]]
 
     def catalog(self):
         return [dict(e) for e in self.entries]
 
-    def pull_image(self, ref, progress_callback=None):
+    def check_updates(self, refs):
+        self.checked.append(list(refs))
+        return {r: self.update_result.get(r, False) for r in refs}
+
+    def pull_image(self, ref, progress_callback=None, percent_callback=None):
         if ref in self.fail:
             raise RuntimeError(f"Failed to download {ref}: denied")
         progress_callback("Downloading")
+        for p in (10, 55, 100):
+            percent_callback(p)
+            self.percents.append(p)
         self.pulled.append(ref)
         entry = next(e for e in self.entries if e["image"] == ref)
         was = entry["downloaded"]
         entry["downloaded"] = True
         return "updated" if was else "downloaded"
+
+    def remove_image(self, image):
+        self.removed.append(image["tags"][0])
+        for e in self.entries:
+            if e["image"] in image["tags"]:
+                e["downloaded"] = False
 
 
 class TestStoreTab(unittest.TestCase):
@@ -240,7 +263,7 @@ class TestStoreTab(unittest.TestCase):
                 await app.push_screen(modal)
                 await pilot.pause(0.3)
                 modal.query_one("#images_tabs", TabbedContent).active = "tab_store"
-                await pilot.pause(0.5)
+                await self.wait_idle(modal, pilot)
                 await steps(modal, pilot)
 
         asyncio.run(go())
@@ -248,42 +271,104 @@ class TestStoreTab(unittest.TestCase):
     def status(self, modal):
         return str(modal.query_one("#store_status", Label).render())
 
+    def rows(self, modal):
+        table = modal.query_one("#store_table", DataTable)
+        return [table.get_row_at(i) for i in range(table.row_count)]
+
+    def tab_label(self, modal, tab):
+        return str(modal.query_one("#store_filter", Tabs).query_one(f"#{tab}", Tab).label)
+
+    async def show(self, modal, pilot, tab):
+        modal.query_one("#store_filter", Tabs).active = tab
+        await pilot.pause(0.2)
+
     async def wait_idle(self, modal, pilot):
+        await pilot.pause(0.1)
         for _ in range(50):
-            await pilot.pause(0.1)
             if not modal.busy:
                 return
+            await pilot.pause(0.1)
 
-    def test_lists_catalog(self):
-        async def steps(modal, pilot):
-            table = modal.query_one("#store_table", DataTable)
-            self.assertEqual(table.row_count, 20)
-            self.assertEqual(table.get_row_at(0)[:2], ["Alpine", "I3"])
-            self.assertEqual(table.get_row_at(0)[3], "not downloaded")
-            self.assertIn("20 desktops, 1 downloaded.", self.status(modal))
-        self.run_store(FakeStoreManager(), steps)
-
-    def test_download_selected(self):
+    def test_downloaded_tab_and_update_check(self):
         manager = FakeStoreManager()
 
         async def steps(modal, pilot):
-            table = modal.query_one("#store_table", DataTable)
-            table.move_cursor(row=1)
-            await pilot.click("#btn_store_pull")
-            await self.wait_idle(modal, pilot)
-            self.assertEqual(manager.pulled, ["lscr.io/linuxserver/webtop:amd64-alpine-kde"])
-            self.assertIn("amd64-alpine-kde downloaded", self.status(modal))
-            self.assertIn("2 downloaded", self.status(modal))
+            self.assertEqual(manager.checked, [[LATEST]])
+            self.assertEqual(self.rows(modal), [["Alpine", "Xfce", LATEST, "5B · update available"]])
+            self.assertEqual(self.tab_label(modal, "downloaded"), "Downloaded (1)")
+            self.assertEqual(self.tab_label(modal, "available"), "Available (19)")
+            self.assertEqual(self.tab_label(modal, "updates"), "Updates (1)")
+            self.assertIn("20 desktops, 1 downloaded, 1 with updates.", self.status(modal))
+            self.assertNotIn("never", str(modal.query_one("#store_checked", Label).render()))
         self.run_store(manager, steps)
 
-    def test_update_all_only_downloaded(self):
+    def test_available_tab(self):
+        async def steps(modal, pilot):
+            await self.show(modal, pilot, "available")
+            rows = self.rows(modal)
+            self.assertEqual(len(rows), 19)
+            self.assertEqual(rows[0][:2], ["Alpine", "I3"])
+            self.assertEqual(rows[0][3], "not downloaded")
+            self.assertEqual(str(modal.query_one("#btn_store_pull", Button).label), "Download")
+        self.run_store(FakeStoreManager(), steps)
+
+    def test_download_with_percent(self):
         manager = FakeStoreManager()
+
+        async def steps(modal, pilot):
+            await self.show(modal, pilot, "available")
+            modal.query_one("#store_table", DataTable).move_cursor(row=1)
+            await pilot.click("#btn_store_pull")
+            await self.wait_idle(modal, pilot)
+            self.assertEqual(manager.pulled, [KDE])
+            self.assertEqual(manager.percents, [10, 55, 100])
+            self.assertIn("amd64-alpine-kde downloaded", self.status(modal))
+            self.assertIn("2 downloaded", self.status(modal))
+            self.assertEqual(self.tab_label(modal, "available"), "Available (18)")
+            self.assertTrue(modal.query_one("#store_progress_row").has_class("hidden"))
+        self.run_store(manager, steps)
+
+    def test_progress_bar_shows_percent(self):
+        async def steps(modal, pilot):
+            modal._show_progress("kde: Downloading", 42)
+            await pilot.pause(0.1)
+            self.assertFalse(modal.query_one("#store_progress_row").has_class("hidden"))
+            self.assertEqual(modal.query_one("#store_progress", ProgressBar).percentage, 0.42)
+        self.run_store(FakeStoreManager(), steps)
+
+    def test_update_all_only_updates(self):
+        manager = FakeStoreManager(updates={})
+        manager.entries[1]["downloaded"] = True  # alpine-i3: downloaded, up to date
+        manager.update_result = {LATEST: True}
 
         async def steps(modal, pilot):
             await pilot.click("#btn_store_update_all")
             await self.wait_idle(modal, pilot)
             self.assertEqual(manager.pulled, [LATEST])
             self.assertIn("Re-create containers", self.status(modal))
+            self.assertEqual(self.tab_label(modal, "updates"), "Updates (0)")
+        self.run_store(manager, steps)
+
+    def test_update_all_without_updates(self):
+        manager = FakeStoreManager(updates={})
+
+        async def steps(modal, pilot):
+            await pilot.click("#btn_store_update_all")
+            await self.wait_idle(modal, pilot)
+            self.assertEqual(manager.pulled, [])
+            self.assertIn("up to date", self.rows(modal)[0][3])
+        self.run_store(manager, steps)
+
+    def test_check_updates_button(self):
+        manager = FakeStoreManager(updates={})
+
+        async def steps(modal, pilot):
+            manager.update_result = {LATEST: True}
+            await pilot.click("#btn_store_check")
+            await self.wait_idle(modal, pilot)
+            self.assertEqual(len(manager.checked), 2)
+            self.assertIn("Update check done.", self.status(modal))
+            self.assertEqual(self.tab_label(modal, "updates"), "Updates (1)")
         self.run_store(manager, steps)
 
     def test_failure_reported(self):
@@ -293,6 +378,29 @@ class TestStoreTab(unittest.TestCase):
             await pilot.click("#btn_store_update_all")
             await self.wait_idle(modal, pilot)
             self.assertIn("1 failed: Failed to download", self.status(modal))
+        self.run_store(manager, steps)
+
+    def test_remove(self):
+        manager = FakeStoreManager()
+
+        async def steps(modal, pilot):
+            await pilot.click("#btn_store_remove")
+            await pilot.pause(0.3)
+            await pilot.click("#btn_confirm_yes")
+            await self.wait_idle(modal, pilot)
+            self.assertEqual(manager.removed, [LATEST])
+            self.assertIn("Removed", self.status(modal))
+            self.assertEqual(self.tab_label(modal, "downloaded"), "Downloaded (0)")
+        self.run_store(manager, steps)
+
+    def test_remove_in_use_refused(self):
+        manager = FakeStoreManager(in_use=[LATEST])
+
+        async def steps(modal, pilot):
+            await pilot.click("#btn_store_remove")
+            await self.wait_idle(modal, pilot)
+            self.assertEqual(manager.removed, [])
+            self.assertIn("in use", self.rows(modal)[0][3])
         self.run_store(manager, steps)
 
 

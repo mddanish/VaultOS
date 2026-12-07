@@ -49,6 +49,7 @@
       <nav class="sidebar-nav">
         <div class="sidebar-title">Menu</div>
         <a href="#containers" class="sidebar-link" data-view="containers"><i class="bi bi-display"></i><span>Containers</span></a>
+        <a href="#store" class="sidebar-link" data-view="store"><i class="bi bi-bag-check"></i><span>App Store</span></a>
         <a href="#docker" class="sidebar-link" data-view="docker"><i class="bi bi-hdd-network"></i><span>Docker</span></a>
         <div class="admin-only">
           <div class="sidebar-title">Admin</div>
@@ -152,6 +153,24 @@
               </table>
             </div>
           </div>
+        </section>
+
+        <!-- App Store -->
+        <section id="store-view" class="view d-none">
+          <div class="store-toolbar">
+            <ul class="nav store-tabs" role="tablist">
+              <li><button class="store-tab active" data-tab="downloaded">Downloaded <span class="count" id="count-downloaded">0</span></button></li>
+              <li><button class="store-tab" data-tab="available">Available <span class="count" id="count-available">0</span></button></li>
+              <li><button class="store-tab" data-tab="updates">Updates <span class="count" id="count-updates">0</span></button></li>
+            </ul>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <span class="small text-muted-green" id="store-checked"></span>
+              <button class="btn btn-outline-brand" id="store-check"><i class="bi bi-arrow-repeat"></i> Check for updates</button>
+              <button class="btn btn-brand manage-only d-none" id="store-update-all"><i class="bi bi-cloud-arrow-down"></i> Update all</button>
+            </div>
+          </div>
+          <div id="store-error" class="alert alert-danger d-none" role="alert"></div>
+          <div class="row g-3" id="store-cards"></div>
         </section>
 
         <!-- Docker -->

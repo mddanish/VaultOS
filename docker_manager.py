@@ -142,6 +142,52 @@ def get_shell_user(container):
 SHELL_TERM = "xterm-256color"
 
 
+class PullProgress:
+    """
+    Overall percentage of a `docker pull` from its stream of layer events.
+    Each layer counts 80% for its download and 20% for its extraction.
+    The percentage never goes down, also when Docker announces more layers.
+    """
+    DOWNLOAD_SHARE = 0.8
+
+    def __init__(self):
+        self.layers = {}   # layer id -> [download fraction, extract fraction]
+        self.percent = 0.0
+        self.done = False
+
+    @staticmethod
+    def _fraction(chunk):
+        detail = chunk.get("progressDetail") or {}
+        total = detail.get("total") or 0
+        return min(1.0, detail.get("current", 0) / total) if total else 0.0
+
+    def feed(self, chunk):
+        """Takes one decoded pull event. Returns the overall percentage (0-100)."""
+        status = chunk.get("status", "")
+        layer = chunk.get("id")
+        if status.startswith("Status:") or status.startswith("Digest:"):
+            self.done = status.startswith("Status:")
+            if self.done:
+                self.percent = 100.0
+            return self.percent
+        if not layer or status.startswith("Pulling from"):
+            return self.percent
+        state = self.layers.setdefault(layer, [0.0, 0.0])
+        if status == "Downloading":
+            state[0] = max(state[0], self._fraction(chunk))
+        elif status in ("Verifying Checksum", "Download complete"):
+            state[0] = 1.0
+        elif status == "Extracting":
+            state[0], state[1] = 1.0, max(state[1], self._fraction(chunk))
+        elif status in ("Pull complete", "Already exists"):
+            state[0] = state[1] = 1.0
+        share = self.DOWNLOAD_SHARE
+        total = sum(share * d + (1 - share) * e for d, e in self.layers.values()) / len(self.layers)
+        # Stay below 100 until Docker reports the pull as finished
+        self.percent = max(self.percent, min(99.0, total * 100))
+        return self.percent
+
+
 class ShellSession:
     """Interactive shell in a container: a Docker exec with a TTY and a raw socket."""
 
@@ -279,10 +325,11 @@ class DockerManager:
             print(f"Error listing containers: {e}")
             return []
 
-    def create_container(self, config: dict, progress_callback=None) -> str:
+    def create_container(self, config: dict, progress_callback=None, percent_callback=None) -> str:
         """
         Creates a container based on the config dictionary.
         progress_callback: function(str) -> None, called with status updates during pull/build.
+        percent_callback: function(float) -> None, called with the download percentage (0-100).
         """
         try:
             port = validate_port(config.get('port'))
@@ -335,7 +382,7 @@ class DockerManager:
             labels[LABEL_USER] = username or DEFAULT_DESKTOP_USER
 
             # 3. Pull base image if needed
-            self._ensure_image(base_image, progress_callback)
+            self._ensure_image(base_image, progress_callback, percent_callback)
 
             # 4. Custom user layer (persistent advanced)
             final_image = base_image
@@ -405,13 +452,13 @@ class DockerManager:
         except Exception as e:
             raise RuntimeError(f"Failed to create container: {e}")
 
-    def _ensure_image(self, image, progress_callback=None):
+    def _ensure_image(self, image, progress_callback=None, percent_callback=None):
         try:
             self.client.images.get(image)
         except NotFound:
             if progress_callback:
                 progress_callback(f"Image {image} not found. Starting download...")
-                self._pull_with_progress(image, progress_callback)
+                self._pull_with_progress(image, progress_callback, percent_callback)
             else:
                 print(f"Pulling {image}...")
                 self.client.images.pull(image)
@@ -576,30 +623,38 @@ class DockerManager:
         except NotFound:
             return None
 
-    def pull_image(self, ref, progress_callback=None):
+    def pull_image(self, ref, progress_callback=None, percent_callback=None):
         """
         Downloads an image, or updates it if already present.
         Returns 'downloaded', 'updated' or 'up to date'.
+        progress_callback gets status text, percent_callback the percentage (0-100).
         Containers keep the old image until they are re-created.
         """
         before = self._image_id(ref)
         try:
-            self._pull_with_progress(ref, progress_callback or (lambda _msg: None))
+            self._pull_with_progress(ref, progress_callback or (lambda _msg: None), percent_callback)
         except Exception as e:
             raise RuntimeError(f"Failed to download {ref}: {e}")
         if before is None:
             return "downloaded"
         return "up to date" if self._image_id(ref) == before else "updated"
 
-    def _pull_with_progress(self, image_name, callback):
+    def _pull_with_progress(self, image_name, callback, percent_callback=None):
         # rsplit so registries with a port (host:5000/repo:tag) parse correctly
         repo, sep, tag = image_name.rpartition(":")
         if not sep or "/" in tag:
             repo, tag = image_name, "latest"
+        progress = PullProgress()
+        last = -1
         try:
             for chunk in self.client.api.pull(repo, tag=tag, stream=True, decode=True):
                 if chunk.get('error'):
                     raise RuntimeError(chunk['error'])
+                if percent_callback:
+                    percent = int(progress.feed(chunk))
+                    if percent != last:  # Only when the whole number changes
+                        last = percent
+                        percent_callback(percent)
                 msg = chunk.get('status', '')
                 if chunk.get('id'):
                     msg += f" [{chunk['id']}]"
@@ -609,6 +664,28 @@ class DockerManager:
         except Exception as e:
             callback(f"Download failed: {e}")
             raise
+
+    def check_updates(self, refs):
+        """
+        Compares downloaded images with their registry. Returns {ref: True (update
+        available), False (up to date) or None (not downloaded, or the check failed)}.
+        """
+        def one(ref):
+            try:
+                local = self.client.images.get(ref)
+            except Exception:
+                return ref, None
+            try:
+                remote = self.client.images.get_registry_data(ref).id
+            except Exception:
+                return ref, None
+            digests = local.attrs.get("RepoDigests") or []
+            return ref, not any(d.endswith("@" + remote) for d in digests)
+
+        if not refs:
+            return {}
+        with ThreadPoolExecutor(max_workers=min(4, len(refs))) as pool:
+            return dict(pool.map(one, refs))
 
     def get_docker_status(self):
         """

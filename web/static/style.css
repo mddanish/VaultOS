@@ -269,6 +269,36 @@ h2 { font-size: 1.1rem; }
 .table-panel .form-select { max-width: 150px; padding-top: .35rem; padding-bottom: .35rem; }
 #history-user { min-width: 180px; }
 
+/* ---------- App Store ---------- */
+.store-toolbar { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; }
+.store-tabs { display: flex; gap: .4rem; background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md); padding: .3rem; list-style: none; margin: 0; }
+.store-tab { border: 0; background: none; padding: .45rem .9rem; border-radius: var(--radius-sm); font-weight: 700; color: var(--text-muted); display: inline-flex; gap: .45rem; align-items: center; }
+.store-tab:hover { color: var(--text-main); }
+.store-tab.active { background: var(--forest); color: #fff; }
+.store-tab .count { background: var(--gray-bg); color: var(--text-muted); border-radius: 999px; padding: 0 .5rem; font-size: .75rem; }
+.store-tab.active .count { background: var(--lime); color: var(--forest-dark); }
+.app-card { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 1.2rem; height: 100%; display: flex; flex-direction: column; gap: .8rem; }
+.app-head { display: flex; gap: .9rem; align-items: center; }
+.app-logo { width: 48px; height: 48px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.1rem; color: #fff; flex-shrink: 0; }
+.os-alpine { background: #0D597F; } .os-arch { background: #1793D1; } .os-debian { background: #A80030; }
+.os-fedora { background: #294172; } .os-ubuntu { background: #E95420; } .os-kali { background: #367BF0; } .os-other { background: var(--forest); }
+.app-title { font-weight: 800; font-size: 1.05rem; line-height: 1.2; }
+.app-desktop { color: var(--text-muted); font-weight: 600; font-size: .85rem; }
+.app-image { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .75rem; color: var(--text-muted); word-break: break-all; }
+.app-meta { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.app-actions { display: flex; gap: .5rem; margin-top: auto; flex-wrap: wrap; }
+.app-actions .btn { padding: .35rem .8rem; font-size: .85rem; }
+.pill-update { background: var(--orange-bg); color: var(--orange); }
+.pill-downloaded { background: var(--lime-soft); color: var(--forest); }
+.pill-uptodate { background: var(--green-bg); color: var(--green); }
+.app-progress .progress { height: 10px; border-radius: 999px; background: var(--gray-bg); }
+.app-progress .progress-bar { background: var(--forest); border-radius: 999px; transition: width .4s; }
+.app-progress-label { display: flex; justify-content: space-between; font-size: .78rem; margin-bottom: .3rem; gap: .5rem; }
+.app-progress-label .percent { font-weight: 800; color: var(--forest); }
+.app-progress-label .msg { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.store-empty { text-align: center; color: var(--text-muted); padding: 3rem 1rem; background: #fff; border: 1px dashed var(--border); border-radius: var(--radius-lg); }
+.store-empty i { font-size: 2rem; display: block; margin-bottom: .5rem; }
+
 /* ---------- Modals and toasts ---------- */
 .modal-content { border: 0; border-radius: var(--radius-lg); background: #fff; }
 .modal-header, .modal-footer { border-color: var(--border); padding: 1rem 1.5rem; }

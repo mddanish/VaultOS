@@ -1,6 +1,6 @@
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, Label, Input, RadioSet, RadioButton, Select, Checkbox
+from textual.widgets import Button, Label, Input, RadioSet, RadioButton, Select, Checkbox, ProgressBar
 from textual.screen import ModalScreen
 from textual import on
 import os
@@ -96,14 +96,22 @@ class DownloadProgressModal(ModalScreen):
         width: 100%;
         text-align: center;
     }
+    #dl_bar {
+        width: 100%;
+        margin-top: 1;
+    }
     """
     def compose(self) -> ComposeResult:
         with Vertical(id="download_dialog"):
             yield Label("Downloading Image...", id="dl_title")
-            yield Label("Connecting to Docker Hub...", id="dl_status")
-    
+            yield Label("Connecting to the registry...", id="dl_status", markup=False)
+            yield ProgressBar(total=100, show_eta=False, id="dl_bar")
+
     def update_status(self, msg: str):
-         self.query_one("#dl_status", Label).update(msg)
+        self.query_one("#dl_status", Label).update(msg)
+
+    def update_percent(self, value: int):
+        self.query_one("#dl_bar", ProgressBar).update(progress=value)
 
 class CreateContainerModal(ModalScreen):
     """Modal dialog to create a new container with a Wizard flow."""
