@@ -39,8 +39,10 @@ class TestImageRef(unittest.TestCase):
 
     def test_catalog_entries(self):
         entries = catalog_entries("amd64")
-        self.assertEqual(len(entries), 20)
+        self.assertEqual(len(entries), 21)
         self.assertIn(("alpine", "xfce", LATEST), entries)
+        self.assertEqual(entries[-1], ("kali", "xfce", "lscr.io/linuxserver/kali-linux:latest"))
+        self.assertIn(("kali", "xfce", "lscr.io/linuxserver/kali-linux:latest"), catalog_entries("arm64v8"))
         self.assertIn(("ubuntu", "kde", "lscr.io/linuxserver/webtop:amd64-ubuntu-kde"), entries)
 
 
@@ -76,7 +78,7 @@ class TestManagerStore(unittest.TestCase):
     def test_catalog(self):
         dm, _ = self.make({LATEST: "sha:a", "lscr.io/linuxserver/webtop:amd64-arch-kde": "sha:b"}, used=["sha:a"])
         by_image = {e["image"]: e for e in dm.catalog()}
-        self.assertEqual(len(by_image), 20)
+        self.assertEqual(len(by_image), 21)
         self.assertTrue(by_image[LATEST]["downloaded"] and by_image[LATEST]["in_use"])
         kde = by_image["lscr.io/linuxserver/webtop:amd64-arch-kde"]
         self.assertEqual((kde["downloaded"], kde["in_use"], kde["size"]), (True, False, 5))
@@ -125,6 +127,18 @@ class TestCustomImageCreate(unittest.TestCase):
         dm._ensure_image.assert_called_once_with("ghcr.io/me/desk:latest", None, None)
         self.assertEqual((call.kwargs["labels"]["vaultos.os"], call.kwargs["labels"]["vaultos.desktop"]),
                          ("custom", "custom"))
+
+    def test_kali_image(self):
+        dm, call = self.create(type="ephemeral", timer="1h", os="kali", desktop="xfce")
+        self.assertEqual(call.args[0], "lscr.io/linuxserver/kali-linux:latest")
+        dm._ensure_image.assert_called_once_with("lscr.io/linuxserver/kali-linux:latest", None, None)
+        self.assertEqual((call.kwargs["labels"]["vaultos.os"], call.kwargs["labels"]["vaultos.desktop"]),
+                         ("kali", "xfce"))
+
+    def test_kali_with_user_build(self):
+        dm, call = self.create(type="persistent", os="kali", desktop="xfce", advanced=True, username="dev")
+        base, tag, user = dm.build_custom_image.call_args.args[:3]
+        self.assertEqual((base, tag, user), ("lscr.io/linuxserver/kali-linux:latest", "amd64-kali-xfce", "dev"))
 
     def test_custom_image_with_user_build(self):
         dm, call = self.create(type="persistent", image="ghcr.io/me/desk:2", advanced=True, username="dev")
@@ -296,9 +310,9 @@ class TestStoreTab(unittest.TestCase):
             self.assertEqual(manager.checked, [[LATEST]])
             self.assertEqual(self.rows(modal), [["Alpine", "Xfce", LATEST, "5B · update available"]])
             self.assertEqual(self.tab_label(modal, "downloaded"), "Downloaded (1)")
-            self.assertEqual(self.tab_label(modal, "available"), "Available (19)")
+            self.assertEqual(self.tab_label(modal, "available"), "Available (20)")
             self.assertEqual(self.tab_label(modal, "updates"), "Updates (1)")
-            self.assertIn("20 desktops, 1 downloaded, 1 with updates.", self.status(modal))
+            self.assertIn("21 desktops, 1 downloaded, 1 with updates.", self.status(modal))
             self.assertNotIn("never", str(modal.query_one("#store_checked", Label).render()))
         self.run_store(manager, steps)
 
@@ -306,7 +320,8 @@ class TestStoreTab(unittest.TestCase):
         async def steps(modal, pilot):
             await self.show(modal, pilot, "available")
             rows = self.rows(modal)
-            self.assertEqual(len(rows), 19)
+            self.assertEqual(len(rows), 20)
+            self.assertEqual(rows[-1][:3], ["Kali Linux", "Xfce", "lscr.io/linuxserver/kali-linux:latest"])
             self.assertEqual(rows[0][:2], ["Alpine", "I3"])
             self.assertEqual(rows[0][3], "not downloaded")
             self.assertEqual(str(modal.query_one("#btn_store_pull", Button).label), "Download")
@@ -324,7 +339,7 @@ class TestStoreTab(unittest.TestCase):
             self.assertEqual(manager.percents, [10, 55, 100])
             self.assertIn("amd64-alpine-kde downloaded", self.status(modal))
             self.assertIn("2 downloaded", self.status(modal))
-            self.assertEqual(self.tab_label(modal, "available"), "Available (18)")
+            self.assertEqual(self.tab_label(modal, "available"), "Available (19)")
             self.assertTrue(modal.query_one("#store_progress_row").has_class("hidden"))
         self.run_store(manager, steps)
 

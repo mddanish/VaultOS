@@ -405,6 +405,7 @@ class TestContainerApi(WebCase):
     def test_options(self):
         opts = self.client.get("/api/options").json()
         self.assertEqual(opts["os"]["ubuntu"][1], {"value": "kde", "label": "KDE"})
+        self.assertEqual(opts["os"]["kali"], [{"value": "xfce", "label": "Xfce"}])
         self.assertEqual(opts["modes"], ["default", "persistent", "ephemeral"])
         self.assertEqual(opts["roles"], ["admin", "operator", "viewer"])
 
@@ -449,6 +450,9 @@ class TestContainerApi(WebCase):
         config = self.manager.calls[-1][1]
         self.assertEqual((config["image"], config["volume"]), ("ghcr.io/me/desk", "/data/x"))
         self.assertNotIn("os", config)
+        self.assertEqual(self.create(type="ephemeral", os="kali", desktop="xfce", timer="1h").status_code, 201)
+        config = self.manager.calls[-1][1]
+        self.assertEqual((config["os"], config["desktop"]), ("kali", "xfce"))
 
     def test_create_rejected(self):
         cases = [
@@ -457,6 +461,7 @@ class TestContainerApi(WebCase):
             {"type": "ephemeral", "os": "arch", "desktop": "i3"},             # no timer
             {"type": "ephemeral", "os": "plan9", "desktop": "i3", "timer": "1h"},
             {"type": "ephemeral", "os": "arch", "desktop": "gnome", "timer": "1h"},
+            {"type": "ephemeral", "os": "kali", "desktop": "kde", "timer": "1h"},
             {"name": "../evil"},
             {"name": ""},
             {"port": "abc"},

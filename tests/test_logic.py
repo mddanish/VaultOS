@@ -6,7 +6,7 @@ from types import SimpleNamespace
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import (  # noqa: E402
-    image_tag_for, parse_os_desktop_from_tag, parse_timer_seconds,
+    format_os_label, image_ref_for, image_tag_for, parse_os_desktop_from_tag, parse_timer_seconds,
     validate_port, validate_username,
 )
 from docker_manager import build_custom_dockerfile, get_host_port, get_os_desktop  # noqa: E402
@@ -48,6 +48,18 @@ class TestImageTags(unittest.TestCase):
     def test_image_tag_for(self):
         self.assertEqual(image_tag_for("alpine", "xfce", "amd64"), "latest")
         self.assertEqual(image_tag_for("ubuntu", "kde", "arm64v8"), "arm64v8-ubuntu-kde")
+        self.assertEqual(image_tag_for("kali", "xfce", "amd64"), "amd64-kali-xfce")
+
+    def test_image_ref_for(self):
+        self.assertEqual(image_ref_for("alpine", "xfce", "amd64"), "lscr.io/linuxserver/webtop:latest")
+        self.assertEqual(image_ref_for("debian", "i3", "arm64v8"), "lscr.io/linuxserver/webtop:arm64v8-debian-i3")
+        self.assertEqual(image_ref_for("kali", "xfce", "arm64v8"), "lscr.io/linuxserver/kali-linux:latest")
+
+    def test_os_label(self):
+        self.assertEqual(format_os_label("kali"), "Kali Linux")
+        self.assertEqual(format_os_label("ubuntu"), "Ubuntu")
+        self.assertEqual(format_os_label("custom"), "Custom")
+        self.assertEqual(format_os_label("N/A"), "N/A")
 
     def test_parse(self):
         repo = "lscr.io/linuxserver/webtop"
@@ -56,6 +68,7 @@ class TestImageTags(unittest.TestCase):
         self.assertEqual(parse_os_desktop_from_tag(f"{repo}:debian-mate"), ("debian", "mate"))
         self.assertEqual(parse_os_desktop_from_tag("vaultos-custom-dev:latest"), ("N/A", "N/A"))
         self.assertEqual(parse_os_desktop_from_tag(""), ("N/A", "N/A"))
+        self.assertEqual(parse_os_desktop_from_tag("lscr.io/linuxserver/kali-linux:latest"), ("kali", "xfce"))
 
 
 class TestContainerHelpers(unittest.TestCase):
