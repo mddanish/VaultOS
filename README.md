@@ -144,8 +144,8 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
     *   `o`: Open selected desktop in browser
     *   `e`: Change expiry (new time left, or Never Expire)
     *   `l`: View logs of selected container (follows new lines; `f` toggles follow, `Esc` closes)
-    *   `s`: Open a shell in the selected container as the desktop user (`abc` or your custom user); `exit` returns to VaultOS
-    *   `S`: Open a root shell in the selected container
+    *   `s`: Open a shell in a popup as the desktop user (`abc` or your custom user). Type `exit`, press `Ctrl+]` or click *Close* to return to the dashboard. Full-screen programs (`top`, `vi`, `nano`) work, and the shell follows the popup size.
+    *   `S`: Open a root shell in a popup
     *   `i`: Manage images. *Installed* tab: list VaultOS images (webtop and `vaultos-custom-*`), remove one, or remove all unused. *Store* tab: every webtop OS/desktop for this machine with its status; *Download / Update* pulls the selected one, *Update All* re-pulls every downloaded desktop. Running containers keep the old image until they are re-created.
     *   `d`: Delete selected container (asks for confirmation)
     *   `r`: Refresh List
@@ -157,7 +157,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
 2.  **Template (optional)**: Pick a saved template to fill in the wizard, or type a name in *Save settings as template* to save this wizard's settings when you click Create. Templates are stored in `~/.vaultos/templates.json`; container name, port and the login password are never saved. *Delete* removes the selected template.
 3.  **Basic Config**: Set a name (e.g., `dev-box`), a local port (e.g., `3001`), CPU cores and memory (default 2 cores, 1 GB).
     *   **Network**: *Bridge* (default) maps your port to the container. *Host* shares the host's network: the desktop listens directly on your port (HTTPS) and port + 1 (HTTP), and both must be free. Host networking is fully supported on Linux; Docker Desktop on Windows/Mac has limits.
-    *   **Harden desktop (optional)**: Sets webtop's `HARDEN_DESKTOP`: the desktop user loses `sudo`, terminals and "open with" tools, and browser file transfers are off. Hardened containers show `(hardened)` after their name. Admins can still use the dashboard's shell (`s` / `S`), which runs through `docker exec`.
+    *   **Harden desktop (optional)**: Sets webtop's `HARDEN_DESKTOP`: the desktop user loses `sudo`, terminals and "open with" tools, and browser file transfers are off. Hardened containers show `(hardened)` after their name. Admins can still use the dashboard's shell (`s` / `S`), which runs through the Docker API (`exec`).
     *   **GPU acceleration (optional)**: Passes the host's `/dev/dri` into the container for hardware-accelerated graphics and video. Needs a Linux host with an Intel or AMD GPU (NVIDIA needs the NVIDIA Container Toolkit and is not covered). Creation fails with a clear message if `/dev/dri` is missing. GPU containers show `(gpu)` after their name.
     *   **Desktop Login (optional)**: Set a password (min 8 characters) to require a login. The login user defaults to `abc`. Leave the password empty for no login. This is basic auth, suitable only for a trusted local network.
 4.  **Choose Mode**:
@@ -256,7 +256,7 @@ python main.py web            # or: vaultos web
 *   [x] Open in browser, change expiry, confirm delete.
 *   [x] Desktop login and per-container resource limits.
 *   [x] Live Log Viewer within the TUI.
-*   [x] Direct Shell Access (`exec`) from the dashboard. Needs the `docker` command on PATH.
+*   [x] Direct Shell Access (`exec`) from the dashboard, in a popup terminal.
 *   [x] Network Configuration (Bridge/Host mode toggles).
 *   [x] Image Manager: Store of desktops (download/update) and custom images.
 

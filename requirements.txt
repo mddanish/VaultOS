@@ -2,3 +2,4 @@ textual>=0.40.0
 docker>=6.1.0
 fastapi>=0.110
 uvicorn>=0.23
+pyte>=0.8.1

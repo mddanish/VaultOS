@@ -6,7 +6,6 @@
   * Windows / Mac: [Docker Desktop](https://www.docker.com/products/docker-desktop/). On Windows, enable file sharing for the drive if you map folders.
   * Linux: `curl -fsSL https://get.docker.com -o get-docker.sh && sudo sh get-docker.sh`
 * **Python 3.9** or higher.
-* The `docker` command on `PATH` (only for the TUI shell feature).
 
 ## Install from PyPI
 

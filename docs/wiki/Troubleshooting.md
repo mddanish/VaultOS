@@ -6,7 +6,8 @@
 | Browser certificate warning | Expected: the desktop uses a self-signed certificate. Accept it. |
 | Port already in use | Choose another port. In host network mode, the port and port + 1 must be free. |
 | Desktop does not open | Start the container first. Wait a few seconds after start for the desktop to load. |
-| Shell: "'docker' command was not found" | Install the Docker CLI and make sure `docker` is on `PATH`. |
+| Shell: "The shell could not start" | The image has no `sh`, or the user does not exist. Try the root shell (`S`). |
+| Shell: `Ctrl+]` does not close the popup | Some terminals do not send `Ctrl+]`. Type `exit` or click *Close*. |
 | Shell: "Start the container before opening a shell" | Start the container, then try again. |
 | GPU: creation fails | The host has no `/dev/dri`. Use a Linux host with an Intel or AMD GPU. |
 | Host network does not work on Windows / Mac | Docker Desktop limits host networking. Use bridge mode. |
