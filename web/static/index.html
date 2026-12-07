@@ -49,6 +49,7 @@
       <nav class="sidebar-nav">
         <div class="sidebar-title">Menu</div>
         <a href="#containers" class="sidebar-link" data-view="containers"><i class="bi bi-display"></i><span>Containers</span></a>
+        <a href="#docker" class="sidebar-link" data-view="docker"><i class="bi bi-hdd-network"></i><span>Docker</span></a>
         <div class="admin-only">
           <div class="sidebar-title">Admin</div>
           <a href="#users" class="sidebar-link" data-view="users"><i class="bi bi-people"></i><span>Users</span></a>
@@ -148,6 +149,54 @@
                   <tr><th>Container</th><th>Status</th><th>OS / Desktop</th><th>Port</th><th>Expires</th><th class="text-end">Actions</th></tr>
                 </thead>
                 <tbody id="rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Docker -->
+        <section id="docker-view" class="view d-none">
+          <div id="docker-error" class="alert alert-danger d-none" role="alert"></div>
+          <div class="row g-3 mb-4">
+            <div class="col-sm-6 col-xl-3">
+              <div class="stat-card stat-card-dark">
+                <div class="stat-label">Docker engine</div>
+                <div class="stat-value stat-value-sm" id="docker-engine">-</div>
+                <div class="stat-sub" id="docker-api"></div>
+                <i class="bi bi-hdd-network stat-icon"></i>
+              </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+              <div class="stat-card">
+                <div class="stat-label">Host</div>
+                <div class="stat-value stat-value-sm" id="docker-os">-</div>
+                <div class="stat-sub" id="docker-kernel"></div>
+                <i class="bi bi-pc-display stat-icon"></i>
+              </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+              <div class="stat-card">
+                <div class="stat-label">Resources</div>
+                <div class="stat-value stat-value-sm" id="docker-cpus">-</div>
+                <div class="stat-sub" id="docker-memory"></div>
+                <i class="bi bi-cpu stat-icon"></i>
+              </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+              <div class="stat-card">
+                <div class="stat-label">VaultOS images</div>
+                <div class="stat-value stat-value-sm" id="docker-images">-</div>
+                <div class="stat-sub" id="docker-images-sub"></div>
+                <i class="bi bi-layers stat-icon"></i>
+              </div>
+            </div>
+          </div>
+          <div class="card-panel">
+            <div class="panel-header"><h2>Downloaded VaultOS images</h2></div>
+            <div class="table-responsive">
+              <table class="table table-panel align-middle mb-0">
+                <thead><tr><th>Image</th><th>ID</th><th>Size</th><th>Created</th><th>Status</th></tr></thead>
+                <tbody id="image-rows"></tbody>
               </table>
             </div>
           </div>

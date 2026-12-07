@@ -19,6 +19,7 @@ import webbrowser
 
 POLL_INTERVAL = 3   # seconds between Docker polls (also prunes expired containers)
 STATS_INTERVAL = 5  # seconds between CPU/memory samples
+DOCKER_STATUS_INTERVAL = 30  # seconds between Docker host / image summary updates
 
 SEP = "│"
 
@@ -129,6 +130,7 @@ class VaultOSApp(App):
         self.rows = {}   # container id -> {"name", "port", "expiry", "persistent"}
         self.stats = {}  # container id -> (cpu_pct, mem_used, mem_limit)
         self.containers = []
+        self.docker_status = None  # Host details and image summary (get_docker_status)
         try:
             self.manager = DockerManager()
         except RuntimeError as e:
@@ -152,6 +154,8 @@ class VaultOSApp(App):
         self.set_interval(POLL_INTERVAL, self.action_refresh_list)  # Poll Docker + prune expired
         self.set_interval(1, self.tick_countdown)                  # Local countdown, no Docker call
         self.set_interval(STATS_INTERVAL, self.refresh_stats)       # CPU / memory
+        self.refresh_docker_status()
+        self.set_interval(DOCKER_STATUS_INTERVAL, self.refresh_docker_status)
 
     # ---------- periodic updates ----------
 
@@ -184,6 +188,16 @@ class VaultOSApp(App):
             except Exception:
                 pass
 
+    @work(exclusive=True, group="docker_status")
+    async def refresh_docker_status(self):
+        if not self.manager:
+            return
+        try:
+            self.docker_status = await asyncio.to_thread(self.manager.get_docker_status)
+        except Exception:
+            self.docker_status = None
+        self.update_status_bar(self.containers)
+
     def update_status_bar(self, containers=None):
         status_bar = self.query_one("#statusbar", Static)
         if not self.manager:
@@ -193,8 +207,22 @@ class VaultOSApp(App):
         info = self.manager.get_system_info(containers)
         icon = "🟢" if info['connected'] else "🔴"
         ver = f"Docker v{info['engine_version']} (API {info['api_version']})"
-        stats = f"Status Total: {info['total']} ({info['running']}/{info['stopped']})"
-        status_bar.update(f"{icon} {ver} | {stats}")
+        stats = f"Containers: {info['total']} ({info['running']} running, {info['stopped']} stopped)"
+        parts = [f"{icon} {ver}"]
+        ds = self.docker_status
+        if ds and info['connected']:
+            host = [p for p in (ds['os'], ds['arch']) if p]
+            if ds['cpus']:
+                host.append(f"{ds['cpus']} CPU")
+            if ds['memory']:
+                host.append(format_bytes(ds['memory']))
+            if host:
+                parts.append(" · ".join(host))
+        parts.append(stats)
+        if ds and info['connected']:
+            img = ds['images']
+            parts.append(f"Images: {img['count']} ({format_bytes(img['size'])})")
+        status_bar.update(" | ".join(parts))
 
     @work(exclusive=True, group="refresh")
     async def action_refresh_list(self):
@@ -436,7 +464,8 @@ class VaultOSApp(App):
         if not self.manager:
             self.notify("Docker not connected.", severity="error")
             return
-        self.push_screen(ImagesModal(self.manager))
+        # Image changes show in the status bar when the manager closes
+        self.push_screen(ImagesModal(self.manager), lambda _=None: self.refresh_docker_status())
 
     # ---------- expiry ----------
 

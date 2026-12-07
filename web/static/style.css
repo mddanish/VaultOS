@@ -209,6 +209,10 @@ h2 { font-size: 1.1rem; }
 .stat-card-dark .stat-icon { color: var(--lime); opacity: .9; }
 .stat-label { color: var(--text-muted); font-weight: 600; font-size: .85rem; }
 .stat-value { font-size: 2rem; font-weight: 800; letter-spacing: -.03em; margin-top: .3rem; }
+.stat-value-sm { font-size: 1.25rem; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 2.5rem; }
+.stat-sub { color: var(--text-muted); font-size: .8rem; margin-top: .2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 2.5rem; }
+.stat-card-dark .stat-sub { color: var(--sidebar-muted); }
+.pill-unused { background: var(--gray-bg); color: var(--text-muted); }
 .stat-icon { position: absolute; right: 1.2rem; top: 50%; transform: translateY(-50%); font-size: 2.2rem; color: var(--border); }
 
 .card-panel { background: #fff; border-radius: var(--radius-lg); border: 1px solid var(--border); box-shadow: var(--shadow); overflow: hidden; }
