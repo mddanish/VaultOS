@@ -24,7 +24,7 @@ Built with Python and [Textual](https://textual.textualize.io/).
 *   **Creation Wizard**: Step-by-step wizard to deploy new desktops.
     *   **Multiple Distros**: Alpine, Arch, Debian, Fedora, Ubuntu and Kali Linux.
     *   **Desktop Environments**: XFCE, KDE, MATE, i3.
-    *   **Apps**: Run one app instead of a full desktop: browsers (Firefox, Chromium, Brave, LibreWolf, Ungoogled Chromium, Zen), developer tools (VSCodium, VS Code, GitHub Desktop, GitQlient, DB Browser for SQLite), security (Wireshark, Remmina, KeePassXC) and office (LibreOffice, Thunderbird, Obsidian).
+    *   **Apps**: Run one app instead of a full desktop: browsers (Firefox, Chromium, Brave, LibreWolf, Ungoogled Chromium, Zen), developer tools (VSCodium, VS Code, GitHub Desktop, GitQlient, SQLite Browser), security (Wireshark, Remmina, KeePassXC) and office (LibreOffice, Thunderbird, Obsidian).
 *   **Modes**:
     *   **Ephemeral**: Temporary disposable desktops with auto-expiry timers (e.g., "30s", "15m", "1h", "1d").
     *   **Persistent**: Durable environments with data persistence.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vaultos"
-version = "1.24.0"
+version = "1.24.1"
 description = "Terminal UI and web dashboard for managing LinuxServer.io webtop desktop containers"
 readme = "README.md"
 license = "GPL-3.0-only"
