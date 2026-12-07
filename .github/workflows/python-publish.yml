@@ -11,6 +11,14 @@ name: Upload Python Package
 on:
   release:
     types: [published]
+  # Releases made by the Release workflow cannot trigger `release` events
+  # (GitHub blocks events from its built-in token), so that workflow starts
+  # this one directly with the tag to publish. Also usable by hand.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (e.g. v1.10.1)"
+        required: true
 
 permissions:
   contents: read
@@ -21,6 +29,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The released code: the dispatched tag, or the release's own tag
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-python@v5
         with:
