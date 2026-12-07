@@ -80,6 +80,8 @@ h2 { font-size: 1.1rem; }
 .btn-text.danger { color: var(--red); }
 .btn-text.danger:hover { background: var(--red-bg); border-color: var(--red-bg); }
 .actions { display: flex; gap: .4rem; justify-content: flex-end; flex-wrap: wrap; }
+#rows .actions { flex-wrap: nowrap; }
+#rows td.expires { white-space: nowrap; }
 
 /* ---------- Forms ---------- */
 .form-control, .form-select {
@@ -333,3 +335,9 @@ h2 { font-size: 1.1rem; }
 .log-view { margin: 0; min-height: 60vh; padding: 1rem 1.25rem; background: #0b1a14; color: #d8f3dc;
   font-size: .8rem; line-height: 1.45; white-space: pre-wrap; word-break: break-all; }
 #logs-modal .form-check-label { margin-left: .5rem; }
+
+/* Live CPU / memory */
+.stat-cpu, .stat-mem { font-size: .8rem; white-space: nowrap; min-width: 6.5rem; }
+.usage-bar { height: 4px; border-radius: 2px; background: var(--gray-bg); margin-top: .25rem; overflow: hidden; }
+.usage-fill { height: 100%; background: var(--green); transition: width .4s; }
+.usage-fill.usage-high { background: var(--orange); }
