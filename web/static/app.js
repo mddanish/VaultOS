@@ -2,13 +2,29 @@
 // VaultOS Web front end. Every request that changes something sends X-VaultOS: 1.
 
 const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
 let options = null;
 let me = { user: null, role: null };
-const VIEWS = ["containers", "users", "sessions", "history", "account"];
+let version = "";
+let containers = [];      // Last list from the server
+let fetchedAt = 0;        // When it was fetched (ms), for local countdowns
+let currentView = null;
+
+const VIEWS = {
+  containers: { title: "Containers", subtitle: "Desktop containers on this Docker host." },
+  users: { title: "Users", subtitle: "Who can log in, and what they can do.", admin: true },
+  sessions: { title: "Sessions", subtitle: "Users logged in now.", admin: true },
+  history: { title: "History", subtitle: "Logins, desktop opens and every action.", admin: true },
+  account: { title: "Account", subtitle: "Your own password." },
+};
+const EXPIRING_SOON = 3600; // Seconds: highlight and count as "expiring"
+
 const can = {
   manage: () => me.role === "admin" || me.role === "operator",
   admin: () => me.role === "admin",
 };
+
+// ---------- helpers ----------
 
 async function api(method, path, body) {
   const init = { method, headers: { "X-VaultOS": "1" }, credentials: "same-origin" };
@@ -23,51 +39,94 @@ async function api(method, path, body) {
   return data;
 }
 
-function say(text, isError) {
-  const el = $("#message");
-  el.textContent = text || "";
-  el.className = isError ? "error" : "";
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
 }
 
-function hideViews() {
-  for (const v of VIEWS) $(`#${v === "containers" ? "dash" : v}-view`).classList.add("hidden");
+function icon(name) {
+  return el("i", `bi bi-${name}`);
 }
 
-function showLogin() {
-  me = { user: null, role: null };
-  hideViews();
-  $("#login-view").classList.remove("hidden");
-  $("#nav").classList.add("hidden");
-  $("#logout").classList.add("hidden");
-  $("#whoami").textContent = "";
-  $("#login-password").focus();
+function toast(text, isError) {
+  const t = el("div", `toast align-items-center ${isError ? "toast-error" : "toast-ok"}`);
+  t.setAttribute("role", isError ? "alert" : "status");
+  const row = el("div", "d-flex");
+  const body = el("div", "toast-body");
+  const i = icon(isError ? "exclamation-circle" : "check-circle");
+  i.classList.add("toast-icon");
+  body.append(i, el("span", "", text));
+  const close = el("button", "btn-close me-2 m-auto");
+  close.type = "button";
+  close.setAttribute("data-bs-dismiss", "toast");
+  close.setAttribute("aria-label", "Close");
+  row.append(body, close);
+  t.appendChild(row);
+  $("#toasts").appendChild(t);
+  const instance = bootstrap.Toast.getOrCreateInstance(t, { delay: isError ? 8000 : 4000 });
+  t.addEventListener("hidden.bs.toast", () => t.remove());
+  instance.show();
 }
 
-async function showDashboard(session) {
-  me = { user: session.user, role: session.role };
-  $("#login-view").classList.add("hidden");
-  $("#nav").classList.remove("hidden");
-  $("#logout").classList.remove("hidden");
-  $("#whoami").textContent = `${me.user} (${me.role})`;
-  document.querySelectorAll(".admin-only").forEach((el) => el.classList.toggle("hidden", !can.admin()));
-  document.querySelectorAll(".manage-only").forEach((el) => el.classList.toggle("hidden", !can.manage()));
-  $("#create-form").classList.add("hidden");
-  if (!options) {
-    options = await api("GET", "/api/options");
-    fillOs();
-    document.querySelectorAll(".role-select").forEach((sel) =>
-      sel.replaceChildren(...options.roles.map((r) => new Option(r, r, r === "viewer", r === "viewer"))));
+function fail(e) {
+  toast(e.message || String(e), true);
+}
+
+function confirmDialog(title, text, okLabel) {
+  return new Promise((resolve) => {
+    const modal = $("#confirm-modal");
+    $("#confirm-title").textContent = title;
+    $("#confirm-text").textContent = text;
+    const ok = $("#confirm-ok");
+    ok.textContent = okLabel;
+    let answer = false;
+    const onOk = () => { answer = true; bootstrap.Modal.getInstance(modal).hide(); };
+    ok.addEventListener("click", onOk, { once: true });
+    modal.addEventListener("hidden.bs.modal", () => {
+      ok.removeEventListener("click", onOk);
+      resolve(answer);
+    }, { once: true });
+    bootstrap.Modal.getOrCreateInstance(modal).show();
+  });
+}
+
+function emptyRow(body, cols, iconName, text) {
+  const tr = el("tr", "empty-row");
+  const td = el("td");
+  td.colSpan = cols;
+  td.append(icon(iconName), el("span", "", text));
+  tr.appendChild(td);
+  body.appendChild(tr);
+}
+
+function iconButton(iconName, title, cls, handler) {
+  const b = el("button", `btn-icon ${cls || ""}`);
+  b.type = "button";
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.appendChild(icon(iconName));
+  b.addEventListener("click", handler);
+  return b;
+}
+
+function textButton(text, cls, handler) {
+  const b = el("button", `btn-text ${cls || ""}`, text);
+  b.type = "button";
+  b.addEventListener("click", handler);
+  return b;
+}
+
+async function busy(button, work) {
+  button.disabled = true;
+  try {
+    await work();
+  } catch (e) {
+    fail(e);
+  } finally {
+    button.disabled = false;
   }
-  await showView("containers");
-}
-
-async function showView(view) {
-  hideViews();
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === view));
-  $(`#${view === "containers" ? "dash" : view}-view`).classList.remove("hidden");
-  say("");
-  const loaders = { containers: loadContainers, users: loadUsers, sessions: loadSessions, history: loadHistory };
-  if (loaders[view]) await loaders[view]().catch((e) => say(e.message, true));
 }
 
 function formatTime(seconds) {
@@ -75,11 +134,11 @@ function formatTime(seconds) {
 }
 
 function formatRemaining(seconds) {
-  if (seconds === null || seconds === undefined) return "No Expire";
   if (seconds <= 0) return "Expired";
   const d = Math.floor(seconds / 86400), h = Math.floor(seconds % 86400 / 3600);
   const m = Math.floor(seconds % 3600 / 60), s = seconds % 60;
-  return [d, h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+  const hms = [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+  return d ? `${d}d ${hms}` : hms;
 }
 
 function label(value) {
@@ -87,70 +146,195 @@ function label(value) {
   return value.length <= 3 ? value.toUpperCase() : value[0].toUpperCase() + value.slice(1);
 }
 
-function cell(row, text, cls) {
-  const td = document.createElement("td");
-  td.textContent = text;
-  if (cls) td.className = cls;
-  row.appendChild(td);
-  return td;
+function roleBadge(role) {
+  return el("span", `role-badge role-${role}`, role);
 }
 
-function actionButton(text, handler, cls) {
-  const b = document.createElement("button");
-  b.textContent = text;
-  if (cls) b.className = cls;
-  b.addEventListener("click", handler);
-  return b;
+// ---------- screens ----------
+
+function showLogin() {
+  me = { user: null, role: null };
+  $("#app-view").classList.add("d-none");
+  $("#login-view").classList.remove("d-none");
+  $$(".modal.show").forEach((m) => bootstrap.Modal.getInstance(m)?.hide());
+  $("#login-password").focus();
 }
 
-async function act(button, work, done, reload = loadContainers) {
-  button.disabled = true;
-  try {
-    await work();
-    await reload();
-    say(done);
-  } catch (e) {
-    say(e.message, true);
-  } finally {
-    button.disabled = false;
+async function showApp(session) {
+  me = { user: session.user, role: session.role };
+  $("#login-view").classList.add("d-none");
+  $("#app-view").classList.remove("d-none");
+  const initial = (me.user || "?")[0];
+  $("#profile-avatar").textContent = initial;
+  $("#topbar-avatar").textContent = initial;
+  $("#profile-name").textContent = me.user;
+  $("#profile-role").textContent = me.role;
+  $("#topbar-name").textContent = me.user;
+  $$(".admin-only").forEach((e) => e.classList.toggle("d-none", !can.admin()));
+  $$(".manage-only").forEach((e) => e.classList.toggle("d-none", !can.manage()));
+  if (!options) {
+    options = await api("GET", "/api/options");
+    fillOs();
+    $$(".role-select").forEach((sel) =>
+      sel.replaceChildren(...options.roles.map((r) => new Option(r, r, r === "viewer", r === "viewer"))));
   }
+  await route();
 }
+
+async function route() {
+  let view = location.hash.slice(1);
+  if (!VIEWS[view] || (VIEWS[view].admin && !can.admin())) view = "containers";
+  currentView = view;
+  $$(".view").forEach((v) => v.classList.add("d-none"));
+  $(`#${view}-view`).classList.remove("d-none");
+  $$(".sidebar-link").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
+  $$(".view-action").forEach((b) => b.classList.toggle("d-none", b.dataset.for !== view || !can.manage()));
+  $("#page-title").textContent = VIEWS[view].title;
+  $("#page-subtitle").textContent = VIEWS[view].subtitle;
+  $("#refresh").classList.toggle("d-none", view === "account");
+  $("#sidebar").classList.remove("open");
+  await reload();
+}
+
+async function reload() {
+  const loaders = { containers: loadContainers, users: loadUsers, sessions: loadSessions, history: loadHistory };
+  if (loaders[currentView]) await loaders[currentView]().catch(fail);
+}
+
+// ---------- containers ----------
 
 async function loadContainers() {
-  const rows = await api("GET", "/api/containers");
+  containers = await api("GET", "/api/containers");
+  fetchedAt = Date.now();
+  renderContainers();
+}
+
+function remaining(c) {
+  if (c.expires_in === null || c.expires_in === undefined) return null;
+  return Math.max(0, c.expires_in - Math.floor((Date.now() - fetchedAt) / 1000));
+}
+
+function renderStats() {
+  const running = containers.filter((c) => c.status === "running").length;
+  $("#stat-total").textContent = containers.length;
+  $("#stat-running").textContent = running;
+  $("#stat-stopped").textContent = containers.length - running;
+  $("#stat-expiring").textContent = containers.filter((c) => {
+    const r = remaining(c);
+    return r !== null && r < EXPIRING_SOON;
+  }).length;
+}
+
+function matches(c) {
+  const status = $("#status-filter .active").dataset.status;
+  if (status === "running" && c.status !== "running") return false;
+  if (status === "stopped" && c.status === "running") return false;
+  const q = $("#container-search").value.trim().toLowerCase();
+  if (!q) return true;
+  return [c.name, c.short_id, c.os, c.desktop, String(c.port || "")].some((v) => (v || "").toLowerCase().includes(q));
+}
+
+function renderContainers() {
+  renderStats();
   const body = $("#rows");
   body.replaceChildren();
-  for (const c of rows) {
-    const tr = document.createElement("tr");
-    cell(tr, c.short_id);
-    cell(tr, c.name);
-    cell(tr, c.status, `status-${c.status}`);
-    cell(tr, label(c.os));
-    cell(tr, label(c.desktop));
-    cell(tr, c.port ? `${c.port}${c.network === "host" ? " host" : ""}` : "N/A");
-    cell(tr, formatRemaining(c.expires_in));
-    const actions = cell(tr, "", "actions");
+  const list = containers.filter(matches);
+  if (!list.length) {
+    const none = !containers.length;
+    emptyRow(body, 6, none ? "display" : "search",
+      none ? (can.manage() ? "No containers yet. Click Create to make one." : "No containers yet.")
+        : "No container matches the search.");
+    return;
+  }
+  for (const c of list) {
+    const tr = el("tr");
+
+    const name = el("td");
+    const main = el("div", "cell-main", c.base_name || c.name);
+    if (c.hardened) {
+      const t = el("span", "tag tag-hardened");
+      t.append(icon("shield-lock"), "hardened");
+      main.appendChild(t);
+    }
+    if (c.gpu) {
+      const t = el("span", "tag tag-gpu");
+      t.append(icon("gpu-card"), "gpu");
+      main.appendChild(t);
+    }
+    name.append(main, el("div", "cell-sub", c.short_id));
+
+    const status = el("td");
+    status.appendChild(el("span", `pill pill-${c.status}`, c.status));
+
+    const os = el("td");
+    os.append(el("div", "fw-semibold", label(c.os)), el("div", "cell-sub cell-sub-plain", label(c.desktop)));
+
+    const port = el("td");
+    if (c.port) {
+      port.appendChild(el("span", "mono fw-semibold", c.port));
+      if (c.network === "host") port.appendChild(el("span", "tag", "host"));
+    } else {
+      port.appendChild(el("span", "text-muted-green", "N/A"));
+    }
+
+    const expires = el("td", "expires mono");
+    expires.dataset.id = c.id;
+    fillExpires(expires, c);
+
+    const actionsTd = el("td");
+    const actions = el("div", "actions");
     if (c.status === "running" && c.port) {
-      actions.appendChild(actionButton("Open", () => openDesktop(c), "primary"));
+      actions.appendChild(iconButton("box-arrow-up-right", "Open desktop", "icon-open", () => openDesktop(c)));
     }
     if (can.manage()) {
       if (c.status === "running") {
-        actions.appendChild(actionButton("Stop", (e) =>
-          act(e.target, () => api("POST", `/api/containers/${c.id}/stop`), `Stopped ${c.short_id}.`)));
+        actions.appendChild(iconButton("stop-fill", "Stop", "icon-stop", (e) => busy(e.currentTarget, async () => {
+          await api("POST", `/api/containers/${c.id}/stop`);
+          toast(`Stopped ${c.base_name || c.name}.`);
+          await loadContainers();
+        })));
       } else {
-        actions.appendChild(actionButton("Start", (e) =>
-          act(e.target, () => api("POST", `/api/containers/${c.id}/start`), `Started ${c.short_id}.`)));
+        actions.appendChild(iconButton("play-fill", "Start", "icon-start", (e) => busy(e.currentTarget, async () => {
+          await api("POST", `/api/containers/${c.id}/start`);
+          toast(`Started ${c.base_name || c.name}.`);
+          await loadContainers();
+        })));
       }
-      actions.appendChild(actionButton("Delete", (e) => {
-        if (confirm(`Delete ${c.name}? This cannot be undone.`)) {
-          act(e.target, () => api("DELETE", `/api/containers/${c.id}`), `Deleted ${c.short_id}.`);
-        }
-      }, "danger"));
+      actions.appendChild(iconButton("trash3", "Delete", "icon-danger", async (e) => {
+        const button = e.currentTarget;
+        if (!await confirmDialog(`Delete ${c.base_name || c.name}?`, "The container is removed. This cannot be undone.", "Delete")) return;
+        await busy(button, async () => {
+          await api("DELETE", `/api/containers/${c.id}`);
+          toast(`Deleted ${c.base_name || c.name}.`);
+          await loadContainers();
+        });
+      }));
     }
+    actionsTd.appendChild(actions);
+
+    tr.append(name, status, os, port, expires, actionsTd);
     body.appendChild(tr);
   }
-  const running = rows.filter((c) => c.status === "running").length;
-  $("#summary").textContent = `${rows.length} containers, ${running} running`;
+}
+
+function fillExpires(td, c) {
+  const r = remaining(c);
+  td.classList.toggle("expires-soon", r !== null && r < EXPIRING_SOON);
+  if (r === null) {
+    td.replaceChildren(el("span", "text-muted-green", "Never"));
+  } else {
+    td.replaceChildren(icon("hourglass-split"), " ", formatRemaining(r));
+  }
+}
+
+function tickCountdowns() {
+  if (currentView !== "containers" || $("#app-view").classList.contains("d-none")) return;
+  const byId = new Map(containers.map((c) => [c.id, c]));
+  $$("#rows td.expires").forEach((td) => {
+    const c = byId.get(td.dataset.id);
+    if (c && c.expires_in !== null && c.expires_in !== undefined) fillExpires(td, c);
+  });
+  renderStats();
 }
 
 async function openDesktop(c) {
@@ -163,109 +347,15 @@ async function openDesktop(c) {
       tab.opener = null;
       tab.location.href = url;
     } else {
-      say(`Pop-up blocked. Open ${url}`);
+      toast(`Pop-up blocked. Open ${url}`, true);
     }
   } catch (e) {
     if (tab) tab.close();
-    say(e.message, true);
+    fail(e);
   }
 }
 
-async function loadUsers() {
-  const users = await api("GET", "/api/users");
-  const body = $("#user-rows");
-  body.replaceChildren();
-  for (const u of users) {
-    const tr = document.createElement("tr");
-    cell(tr, u.name + (u.name === me.user ? " (you)" : ""));
-    const roleCell = cell(tr, "");
-    const sel = document.createElement("select");
-    sel.replaceChildren(...options.roles.map((r) => new Option(r, r, false, r === u.role)));
-    sel.addEventListener("change", async () => {
-      try {
-        await api("PATCH", `/api/users/${encodeURIComponent(u.name)}`, { role: sel.value });
-        say(`${u.name} is now ${sel.value}.`);
-        if (u.name === me.user) await refreshSession();
-      } catch (e) {
-        say(e.message, true);
-      }
-      await loadUsers();
-    });
-    roleCell.appendChild(sel);
-    const actions = cell(tr, "", "actions");
-    actions.appendChild(actionButton("Reset password", async () => {
-      const password = prompt(`New password for ${u.name} (min 8 characters):`);
-      if (password === null) return;
-      try {
-        await api("PATCH", `/api/users/${encodeURIComponent(u.name)}`, { password });
-        say(`Password for ${u.name} changed.`);
-      } catch (e) {
-        say(e.message, true);
-      }
-    }));
-    if (u.name !== me.user) {
-      actions.appendChild(actionButton("Remove", async () => {
-        if (!confirm(`Remove user ${u.name}? Their sessions end now.`)) return;
-        try {
-          await api("DELETE", `/api/users/${encodeURIComponent(u.name)}`);
-          say(`Removed ${u.name}.`);
-        } catch (e) {
-          say(e.message, true);
-        }
-        await loadUsers();
-      }, "danger"));
-    }
-    body.appendChild(tr);
-  }
-  const filter = $("#history-user");
-  const current = filter.value;
-  filter.replaceChildren(new Option("All users", ""), ...users.map((u) => new Option(u.name, u.name)));
-  filter.value = current;
-}
-
-async function loadSessions() {
-  const list = await api("GET", "/api/sessions");
-  const body = $("#session-rows");
-  body.replaceChildren();
-  for (const s of list) {
-    const tr = document.createElement("tr");
-    cell(tr, s.user + (s.current ? " (this session)" : ""));
-    cell(tr, s.ip || "-");
-    cell(tr, formatTime(s.created));
-    cell(tr, formatTime(s.last_seen));
-    const actions = cell(tr, "", "actions");
-    if (!s.current) {
-      actions.appendChild(actionButton("End session", (e) =>
-        act(e.target, () => api("DELETE", `/api/sessions/${s.id}`), `Ended ${s.user}'s session.`, loadSessions),
-      "danger"));
-    }
-    body.appendChild(tr);
-  }
-}
-
-async function loadHistory() {
-  if ($("#history-user").options.length <= 1) await loadUsers().catch(() => {});
-  const user = $("#history-user").value;
-  const list = await api("GET", `/api/history?limit=500${user ? `&user=${encodeURIComponent(user)}` : ""}`);
-  const body = $("#history-rows");
-  body.replaceChildren();
-  for (const h of list) {
-    const tr = document.createElement("tr");
-    cell(tr, formatTime(h.time));
-    cell(tr, h.user || "-");
-    cell(tr, h.action);
-    cell(tr, h.target || "");
-    cell(tr, h.ip || "");
-    cell(tr, h.ok ? "ok" : `failed: ${h.detail}`, h.ok ? "" : "fail");
-    body.appendChild(tr);
-  }
-  if (!list.length) say("No history yet.");
-}
-
-async function refreshSession() {
-  const session = await api("GET", "/api/session");
-  if (session.authenticated) await showDashboard(session); else showLogin();
-}
+// ---------- create ----------
 
 function fillOs() {
   const os = $("#create-form [name=os]");
@@ -280,11 +370,24 @@ function fillDesktops() {
   desktop.replaceChildren(...options.os[os].map((d) => new Option(d.label, d.value)));
 }
 
+function selectedMode() {
+  return $("#create-form [name=type]:checked").value;
+}
+
 function updateModeFields() {
-  const mode = $("#create-form [name=type]").value;
-  document.querySelectorAll(".needs-os").forEach((el) => el.classList.toggle("hidden", mode === "default"));
-  document.querySelectorAll(".needs-timer").forEach((el) => el.classList.toggle("hidden", mode !== "ephemeral"));
-  document.querySelectorAll(".needs-volume").forEach((el) => el.classList.toggle("hidden", mode !== "persistent"));
+  const mode = selectedMode();
+  $$(".needs-os").forEach((e) => e.classList.toggle("d-none", mode === "default"));
+  $$(".needs-timer").forEach((e) => e.classList.toggle("d-none", mode !== "ephemeral"));
+  $$(".needs-volume").forEach((e) => e.classList.toggle("d-none", mode !== "persistent"));
+}
+
+function resetCreateForm() {
+  const form = $("#create-form");
+  form.reset();
+  if (options) fillDesktops();
+  updateModeFields();
+  $("#create-error").classList.add("d-none");
+  $("#create-progress").classList.add("d-none");
 }
 
 async function createContainer(event) {
@@ -292,7 +395,7 @@ async function createContainer(event) {
   const form = event.target;
   const f = Object.fromEntries(new FormData(form));
   const body = {
-    name: f.name, port: Number(f.port), type: f.type, network: f.network,
+    name: (f.name || "").trim(), port: Number(f.port), type: f.type, network: f.network,
     cpus: Number(f.cpus), memory_gb: Number(f.memory_gb),
     web_user: f.web_user || "", web_password: f.web_password || "",
     harden: form.harden.checked, gpu: form.gpu.checked,
@@ -300,62 +403,219 @@ async function createContainer(event) {
   if (f.type !== "default") Object.assign(body, { os: f.os, desktop: f.desktop, image: f.image || null });
   if (f.type === "ephemeral") body.timer = f.timer;
   if (f.type === "persistent") body.volume = f.volume;
+  const error = $("#create-error");
+  error.classList.add("d-none");
+  if (!body.name || !f.port) {
+    error.textContent = "Enter a name and a port.";
+    error.classList.remove("d-none");
+    return;
+  }
   const submit = form.querySelector("[type=submit]");
   submit.disabled = true;
-  say("Creating... the first use of a desktop downloads its image, which can take several minutes.");
+  $("#create-progress").classList.remove("d-none");
   try {
     const res = await api("POST", "/api/containers", body);
-    say(`Container created: ${res.id.slice(0, 12)}.`);
-    form.reset();
-    updateModeFields();
-    form.classList.add("hidden");
+    bootstrap.Modal.getInstance($("#create-modal")).hide();
+    toast(`Created ${body.name} (${res.id.slice(0, 12)}).`);
     await loadContainers();
   } catch (e) {
-    say(e.message, true);
+    error.textContent = e.message;
+    error.classList.remove("d-none");
+    error.scrollIntoView({ block: "nearest" });
   } finally {
     submit.disabled = false;
+    $("#create-progress").classList.add("d-none");
   }
 }
+
+// ---------- users ----------
+
+let resetUser = null;
+
+async function loadUsers() {
+  const users = await api("GET", "/api/users");
+  const body = $("#user-rows");
+  body.replaceChildren();
+  for (const u of users) {
+    const tr = el("tr");
+    const who = el("td");
+    const line = el("div", "d-flex align-items-center gap-2");
+    line.append(el("span", "avatar avatar-sm", u.name[0]), el("span", "cell-main", u.name));
+    if (u.name === me.user) line.appendChild(el("span", "tag", "you"));
+    who.appendChild(line);
+
+    const roleTd = el("td");
+    const sel = el("select", "form-select form-select-sm");
+    sel.setAttribute("aria-label", `Role of ${u.name}`);
+    sel.replaceChildren(...options.roles.map((r) => new Option(r, r, false, r === u.role)));
+    sel.addEventListener("change", async () => {
+      try {
+        await api("PATCH", `/api/users/${encodeURIComponent(u.name)}`, { role: sel.value });
+        toast(`${u.name} is now ${sel.value}.`);
+        if (u.name === me.user) await refreshSession();
+      } catch (e) {
+        fail(e);
+      }
+      if (currentView === "users") await loadUsers().catch(fail);
+    });
+    roleTd.appendChild(sel);
+
+    const actionsTd = el("td");
+    const actions = el("div", "actions");
+    actions.appendChild(textButton("Reset password", "", () => {
+      resetUser = u.name;
+      $("#reset-title").textContent = `New password for ${u.name}`;
+      $("#reset-form").reset();
+      bootstrap.Modal.getOrCreateInstance($("#reset-modal")).show();
+    }));
+    if (u.name !== me.user) {
+      actions.appendChild(textButton("Remove", "danger", async () => {
+        if (!await confirmDialog(`Remove ${u.name}?`, "The user is removed and their sessions end now.", "Remove")) return;
+        try {
+          await api("DELETE", `/api/users/${encodeURIComponent(u.name)}`);
+          toast(`Removed ${u.name}.`);
+        } catch (e) {
+          fail(e);
+        }
+        await loadUsers().catch(fail);
+      }));
+    }
+    actionsTd.appendChild(actions);
+    tr.append(who, roleTd, actionsTd);
+    body.appendChild(tr);
+  }
+  const filter = $("#history-user");
+  const current = filter.value;
+  filter.replaceChildren(new Option("All users", ""), ...users.map((u) => new Option(u.name, u.name)));
+  filter.value = current;
+}
+
+// ---------- sessions and history ----------
+
+async function loadSessions() {
+  const list = await api("GET", "/api/sessions");
+  const body = $("#session-rows");
+  body.replaceChildren();
+  if (!list.length) emptyRow(body, 5, "broadcast", "Nobody is logged in.");
+  for (const s of list) {
+    const tr = el("tr");
+    const who = el("td");
+    const line = el("div", "d-flex align-items-center gap-2");
+    line.append(el("span", "avatar avatar-sm", s.user[0]), el("span", "cell-main", s.user));
+    if (s.current) line.appendChild(el("span", "tag", "this session"));
+    who.appendChild(line);
+    const actionsTd = el("td");
+    const actions = el("div", "actions");
+    if (!s.current) {
+      actions.appendChild(textButton("End session", "danger", (e) => busy(e.currentTarget, async () => {
+        await api("DELETE", `/api/sessions/${s.id}`);
+        toast(`Ended ${s.user}'s session.`);
+        await loadSessions();
+      })));
+    }
+    actionsTd.appendChild(actions);
+    tr.append(who, el("td", "mono", s.ip || "-"), el("td", "", formatTime(s.created)),
+      el("td", "", formatTime(s.last_seen)), actionsTd);
+    body.appendChild(tr);
+  }
+}
+
+async function loadHistory() {
+  if ($("#history-user").options.length <= 1) await loadUsers().catch(() => {});
+  const user = $("#history-user").value;
+  const list = await api("GET", `/api/history?limit=500${user ? `&user=${encodeURIComponent(user)}` : ""}`);
+  const body = $("#history-rows");
+  body.replaceChildren();
+  if (!list.length) emptyRow(body, 6, "clock-history", "No history yet.");
+  for (const h of list) {
+    const tr = el("tr");
+    const result = el("td");
+    result.appendChild(el("span", `pill ${h.ok ? "pill-ok" : "pill-fail"}`, h.ok ? "ok" : "failed"));
+    if (!h.ok && h.detail) result.appendChild(el("div", "cell-sub mt-1", h.detail));
+    tr.append(el("td", "text-nowrap", formatTime(h.time)), el("td", "fw-semibold", h.user || "-"),
+      el("td", "", h.action), el("td", "", h.target || ""), el("td", "mono", h.ip || ""), result);
+    body.appendChild(tr);
+  }
+}
+
+async function refreshSession() {
+  const session = await api("GET", "/api/session");
+  if (session.authenticated) await showApp(session); else showLogin();
+}
+
+async function logout() {
+  await api("POST", "/api/logout").catch(() => {});
+  showLogin();
+}
+
+// ---------- start ----------
 
 document.addEventListener("DOMContentLoaded", async () => {
   $("#login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const error = $("#login-error");
+    error.classList.add("d-none");
     try {
       await api("POST", "/api/login", {
         username: $("#login-username").value.trim(), password: $("#login-password").value,
       });
       $("#login-password").value = "";
-      say("");
       await refreshSession();
     } catch (err) {
-      say(err.message, true);
+      error.textContent = err.message;
+      error.classList.remove("d-none");
     }
   });
-  $("#logout").addEventListener("click", async () => {
-    await api("POST", "/api/logout").catch(() => {});
-    showLogin();
+  $("#toggle-password").addEventListener("click", () => {
+    const input = $("#login-password");
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    $("#toggle-password i").className = `bi bi-${show ? "eye-slash" : "eye"}`;
   });
-  $("#refresh").addEventListener("click", () => loadContainers().catch((e) => say(e.message, true)));
-  $("#show-create").addEventListener("click", () => $("#create-form").classList.toggle("hidden"));
-  $("#cancel-create").addEventListener("click", () => $("#create-form").classList.add("hidden"));
-  $("#create-form [name=type]").addEventListener("change", updateModeFields);
+  $("#logout").addEventListener("click", logout);
+  $("#logout-menu").addEventListener("click", logout);
+  $("#refresh").addEventListener("click", (e) => busy(e.currentTarget, reload));
+  $("#sidebar-toggle").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+  $("#sidebar-backdrop").addEventListener("click", () => $("#sidebar").classList.remove("open"));
+  window.addEventListener("hashchange", () => { if (me.user) route(); });
+
+  $("#show-create").addEventListener("click", () => {
+    resetCreateForm();
+    bootstrap.Modal.getOrCreateInstance($("#create-modal")).show();
+  });
+  $("#create-modal").addEventListener("shown.bs.modal", () => $("#create-form [name=name]").focus());
+  $$("#create-form [name=type]").forEach((r) => r.addEventListener("change", updateModeFields));
   $("#create-form").addEventListener("submit", createContainer);
   updateModeFields();
 
-  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => showView(t.dataset.view)));
-  $("#refresh-sessions").addEventListener("click", () => loadSessions().catch((e) => say(e.message, true)));
-  $("#refresh-history").addEventListener("click", () => loadHistory().catch((e) => say(e.message, true)));
-  $("#history-user").addEventListener("change", () => loadHistory().catch((e) => say(e.message, true)));
+  $("#container-search").addEventListener("input", renderContainers);
+  $$("#status-filter button").forEach((b) => b.addEventListener("click", () => {
+    $$("#status-filter button").forEach((x) => x.classList.toggle("active", x === b));
+    renderContainers();
+  }));
+
+  $("#history-user").addEventListener("change", () => loadHistory().catch(fail));
   $("#user-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
     try {
       await api("POST", "/api/users", f);
-      say(`Added ${f.name.trim().toLowerCase()} (${f.role}).`);
+      toast(`Added ${f.name.trim().toLowerCase()} (${f.role}).`);
       e.target.reset();
       await loadUsers();
     } catch (err) {
-      say(err.message, true);
+      fail(err);
+    }
+  });
+  $("#reset-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const password = new FormData(e.target).get("password");
+    try {
+      await api("PATCH", `/api/users/${encodeURIComponent(resetUser)}`, { password });
+      bootstrap.Modal.getInstance($("#reset-modal")).hide();
+      toast(`Password for ${resetUser} changed.`);
+    } catch (err) {
+      fail(err);
     }
   });
   $("#password-form").addEventListener("submit", async (e) => {
@@ -363,19 +623,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     const f = Object.fromEntries(new FormData(e.target));
     try {
       await api("POST", "/api/account/password", f);
-      say("Password changed.");
+      toast("Password changed.");
       e.target.reset();
     } catch (err) {
-      say(err.message, true);
+      fail(err);
     }
   });
 
-  // Keep countdowns and status current while the dashboard is open
+  // Countdowns tick every second; the list itself reloads every 10 seconds
+  setInterval(tickCountdowns, 1000);
   setInterval(() => {
-    if (!$("#dash-view").classList.contains("hidden")) loadContainers().catch(() => {});
+    if (me.user && currentView === "containers" && !document.hidden) loadContainers().catch(() => {});
   }, 10000);
 
   const session = await api("GET", "/api/session");
-  $("#version").textContent = `Web ${session.version}`;
-  if (session.authenticated) await showDashboard(session); else showLogin();
+  version = session.version;
+  $("#login-version").textContent = `VaultOS Web ${version}`;
+  $("#topbar-version").textContent = `VaultOS ${version}`;
+  if (session.authenticated) await showApp(session); else showLogin();
 });
