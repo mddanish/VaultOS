@@ -406,6 +406,16 @@ def create_app(manager, users, sessions, history, clock=time.time, jobs=None):
         expiry = logged(request, user, "change expiry", target, work)
         return {"expires_in": None if expiry is None else max(0, int(expiry - clock()))}
 
+    @app.get("/api/containers/{container_id}/logs")
+    def container_logs(container_id: str, request: Request, user: str = Depends(allowed("manage")),
+                       tail: int = Query(500, ge=1, le=5000), since: Optional[float] = Query(None, ge=0)):
+        """Last lines of a container's log, or with `since` (the previous `last`) only newer lines."""
+        if since is None:
+            # Opening the viewer is logged; the follow-up polls are not
+            return logged(request, user, "view logs", container_id[:12],
+                          lambda: run(manager.read_logs, vaultos_container(container_id).id, tail))
+        return run(manager.read_logs, vaultos_container(container_id).id, tail, since)
+
     @app.post("/api/containers/{container_id}/open", dependencies=[Depends(require_csrf)])
     def open_desktop(container_id: str, request: Request, user: str = Depends(allowed("open"))):
         """Records a desktop connection and returns the port to open."""

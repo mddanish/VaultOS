@@ -40,6 +40,7 @@ class FakeManager:
         self.calls = []
         self.fail_create = None
         self.fail_expiry = None
+        self.fail_logs = None
 
     def list_containers(self):
         return list(self.containers)
@@ -65,6 +66,12 @@ class FakeManager:
 
     def delete_container(self, cid):
         self.calls.append(("delete", cid))
+
+    def read_logs(self, cid, tail=500, since=None):
+        self.calls.append(("logs", cid, tail, since))
+        if self.fail_logs:
+            raise RuntimeError(self.fail_logs)
+        return {"lines": ["hello", "world"], "last": 1234.5}
 
     def set_expiry(self, cid, seconds):
         self.calls.append(("expiry", cid, seconds))
@@ -698,6 +705,35 @@ class TestExpiry(WebCase):
         r = self.post(self.as_user("admin"), "aaa111", {"timer": "1h"})
         self.assertEqual(r.status_code, 500)
         self.assertIn("Could not save expiry", r.json()["error"])
+
+
+class TestLogs(WebCase):
+    def test_first_read_logged_polls_not(self):
+        client = self.as_user("olive")
+        r = client.get("/api/containers/aaa111/logs")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json(), {"lines": ["hello", "world"], "last": 1234.5})
+        self.assertEqual(self.manager.calls[-1], ("logs", "aaa111", 500, None))
+        r = client.get("/api/containers/aaa111/logs?since=1234.5&tail=100")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.manager.calls[-1], ("logs", "aaa111", 100, 1234.5))
+        self.assertEqual([a for a in self.actions() if a[1] == "view logs"], [("olive", "view logs", "aaa111", True)])
+
+    def test_permissions(self):
+        self.assertEqual(TestClient(self.app).get("/api/containers/aaa111/logs").status_code, 401)
+        self.assertEqual(self.as_user("vic").get("/api/containers/aaa111/logs").status_code, 403)
+        self.assertNotIn("logs", [c[0] for c in self.manager.calls])
+
+    def test_validation_and_errors(self):
+        client = self.as_user("admin")
+        for q in ("tail=0", "tail=5001", "since=-1", "since=abc"):
+            self.assertEqual(client.get(f"/api/containers/aaa111/logs?{q}").status_code, 400, q)
+        self.assertEqual(client.get("/api/containers/zzz999/logs").status_code, 404)
+        self.manager.fail_logs = "Failed to read logs: gone"
+        r = client.get("/api/containers/aaa111/logs")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("gone", r.json()["error"])
+        self.assertEqual(self.actions()[-1][1:], ("view logs", "aaa111", False))
 
 
 if __name__ == "__main__":

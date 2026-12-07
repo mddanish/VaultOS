@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from textual.widgets import Static  # noqa: E402
 
 import main  # noqa: E402
-from docker_manager import DockerManager  # noqa: E402
+from docker_manager import DockerManager, parse_log_timestamp  # noqa: E402
 from web.app import create_app  # noqa: E402
 from web.auth import HistoryLog, SessionManager, UserStore  # noqa: E402
 
@@ -51,6 +51,63 @@ class TestGetDockerStatus(unittest.TestCase):
         self.assertEqual(status["engine_version"], "1")
         self.assertEqual(status["os"], "")
         self.assertEqual(status["images"], {"count": 0, "size": 0, "in_use": 0})
+
+
+class FakeLogContainer:
+    def __init__(self, raw):
+        self.raw, self.kwargs = raw, None
+
+    def logs(self, **kwargs):
+        self.kwargs = kwargs
+        return self.raw
+
+
+class TestReadLogs(unittest.TestCase):
+    def manager(self, raw=b"", error=None):
+        dm = DockerManager.__new__(DockerManager)
+        self.container = FakeLogContainer(raw)
+
+        def get(cid):
+            if error:
+                raise error
+            return self.container
+        dm.client = SimpleNamespace(containers=SimpleNamespace(get=get))
+        return dm
+
+    def test_parse_timestamp(self):
+        self.assertEqual(parse_log_timestamp("2026-12-07T12:00:01.5Z"), 1796644801.5)
+        self.assertEqual(parse_log_timestamp("2026-12-07T12:00:01.123456789Z"), 1796644801.123456)
+        self.assertEqual(parse_log_timestamp("2026-12-07T12:00:01Z"), 1796644801.0)
+        self.assertEqual(parse_log_timestamp("2026-12-07T12:00:01.xZ"), 1796644801.0)  # Bad fraction ignored
+        for bad in ("", "hello", "2026-12-07T12:00:01", "2026-13-07T12:00:01Z"):
+            self.assertIsNone(parse_log_timestamp(bad), bad)
+
+    def test_tail(self):
+        dm = self.manager(b"2026-12-07T12:00:01.000000001Z first line\n2026-12-07T12:00:02.25Z second \xff\n")
+        result = dm.read_logs("abc", tail=50)
+        self.assertEqual(result, {"lines": ["first line", "second \ufffd"], "last": 1796644802.25})
+        self.assertEqual(self.container.kwargs, {"stdout": True, "stderr": True, "timestamps": True, "tail": 50})
+
+    def test_since_drops_seen_lines(self):
+        dm = self.manager(b"2026-12-07T12:00:02.25Z old\n2026-12-07T12:00:02.5Z new\n")
+        result = dm.read_logs("abc", tail=500, since=1796644802.25)
+        self.assertEqual(result, {"lines": ["new"], "last": 1796644802.5})
+        self.assertEqual(self.container.kwargs["since"], 1796644802)
+
+    def test_no_lines(self):
+        dm = self.manager(b"")
+        self.assertEqual(dm.read_logs("abc", since=5.0), {"lines": [], "last": 5.0})
+        with mock.patch("docker_manager.time.time", return_value=99.0):
+            self.assertEqual(dm.read_logs("abc"), {"lines": [], "last": 99.0})
+
+    def test_line_without_timestamp(self):
+        dm = self.manager(b"2026-12-07T12:00:01Z a\nplain\n")
+        self.assertEqual(dm.read_logs("abc")["lines"], ["a", "plain"])
+
+    def test_error(self):
+        dm = self.manager(error=RuntimeError("no such container"))
+        with self.assertRaisesRegex(RuntimeError, "Failed to read logs: no such container"):
+            dm.read_logs("abc")
 
 
 class FakeWebManager:

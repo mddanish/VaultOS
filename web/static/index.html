@@ -437,6 +437,31 @@
     </div>
   </div>
 
+  <!-- Logs -->
+  <div class="modal fade" id="logs-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title" id="logs-title"></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-0">
+          <pre class="log-view" id="logs-view" tabindex="0"></pre>
+        </div>
+        <div class="modal-footer justify-content-between">
+          <div class="form-check form-switch m-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="logs-follow" checked>
+            <label class="form-check-label" for="logs-follow">Follow new lines</label>
+          </div>
+          <div class="d-flex align-items-center gap-3">
+            <span class="text-muted-green small" id="logs-status"></span>
+            <button type="button" class="btn btn-brand" data-bs-dismiss="modal">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Change expiry -->
   <div class="modal fade" id="expiry-modal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
