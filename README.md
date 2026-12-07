@@ -1,11 +1,11 @@
 # VaultOS
 ### A Simple Desktop Container Manager
 
-VaultOS is a terminal-based user interface (TUI) for managing "Desktop" Docker containers. It allows you to effortlessly spin up ephemeral or persistent Linux desktop environments (like Alpine XFCE, Ubuntu KDE, etc.) accessible directly via your web browser.
+VaultOS is a terminal-based user interface (TUI), with an optional web dashboard, for managing "Desktop" Docker containers. It allows you to effortlessly spin up ephemeral or persistent Linux desktop environments (like Alpine XFCE, Ubuntu KDE, etc.) accessible directly via your web browser.
 
 Built with Python and [Textual](https://textual.textualize.io/).
 
-![VaultOS Dashboard](screenshots/TUI2.png)
+![VaultOS Dashboard](https://raw.githubusercontent.com/mddanish/VaultOS/main/screenshots/TUI2.png)
 
 ---
 
@@ -185,31 +185,31 @@ python main.py web            # or: vaultos web
 
 **1. Smart Defaults (Step 1)**  
 *Quickly configure the basic container properties.*
-![Step 1 Default](screenshots/Default.png)
+![Step 1 Default](https://raw.githubusercontent.com/mddanish/VaultOS/main/screenshots/Default.png)
 
 **2. Ephemeral Mode**  
 *Set up disposable environments with auto-expiry timers.*
-![Ephemeral Mode](screenshots/Epheremal1.png)
+![Ephemeral Mode](https://raw.githubusercontent.com/mddanish/VaultOS/main/screenshots/Epheremal1.png)
 
 **3. Persistent Mode & Advanced Options**  
 *Configure data persistence and enable advanced settings.*
-![Persistent Mode](screenshots/Persistant1.png)
+![Persistent Mode](https://raw.githubusercontent.com/mddanish/VaultOS/main/screenshots/Persistant1.png)
 
 **4. Advanced User Configuration**  
 *Define custom usernames and map home directories for seamless integration.*
-![Advanced Config](screenshots/Persistant3.png)
+![Advanced Config](https://raw.githubusercontent.com/mddanish/VaultOS/main/screenshots/Persistant3.png)
 
 ### The Dashboard
 
 **Dynamic Grid & Status**  
 *Monitor container health, expiry times, and resource usage.*
-![Dashboard View](screenshots/TUI2.png)
+![Dashboard View](https://raw.githubusercontent.com/mddanish/VaultOS/main/screenshots/TUI2.png)
 
 ### In-Browser Experience
 
 **Seamless Desktop Access**  
 *Access your full Linux Desktop environment directly in the browser via WebTop technology. No VNC client required.*
-![Web Desktop](screenshots/Browser.png)
+![Web Desktop](https://raw.githubusercontent.com/mddanish/VaultOS/main/screenshots/Browser.png)
 
 ---
 
@@ -264,4 +264,4 @@ This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**
 
 You are free to use, modify, and distribute this software.
 
-See [LICENSE](LICENSE) for more details.
+See [LICENSE](https://github.com/mddanish/VaultOS/blob/main/LICENSE) for more details.
