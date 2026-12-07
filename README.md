@@ -22,7 +22,7 @@ Built with Python and [Textual](https://textual.textualize.io/).
 *   **VaultOS Web**: Manage containers from a browser (`vaultos web`) with users, roles and session history.
 *   **Quick Actions**: Open a desktop in your browser, change or remove an expiry, and delete with confirmation.
 *   **Creation Wizard**: Step-by-step wizard to deploy new desktops.
-    *   **Multiple Distros**: Alpine, Ubuntu, Fedora, Arch, and more.
+    *   **Multiple Distros**: Alpine, Arch, Debian, Fedora and Ubuntu.
     *   **Desktop Environments**: XFCE, KDE, MATE, i3.
 *   **Modes**:
     *   **Ephemeral**: Temporary disposable desktops with auto-expiry timers (e.g., "30s", "15m", "1h", "1d").
@@ -37,7 +37,7 @@ Built with Python and [Textual](https://textual.textualize.io/).
 VaultOS serves as a lightweight, terminal-centric alternative to robust but complex solutions like **KASM Workspaces**.
 
 *   **vs KASM**: KASM is a full enterprise suite requiring significant setup and resources. **VaultOS** is designed for developers and power users who want *instant*, disposable, or persistent desktops directly from their CLI without managing heavy infrastructure.
-*   **Simplicity**: No web admins, no databases—just Python, Docker, and your terminal.
+*   **Simplicity**: No database or extra services—just Python, Docker, and your terminal. The web dashboard is optional and runs from the same package.
 
 ---
 
@@ -61,10 +61,19 @@ Requires **Python 3.9** or higher.
 
 ## 🚀 Installation & Quick Start
 
-### 1. Download & Extract
+### From PyPI
+```bash
+pip install vaultos
+vaultos          # terminal UI
+vaultos web      # web dashboard
+```
+
+### From Source
+
+#### 1. Download & Extract
 Clone the repository or download the ZIP file and extract it to a folder (e.g., `vaultos`).
 
-### 2. Setup Environment
+#### 2. Setup Environment
 
 **Windows (PowerShell)**:
 ```powershell
@@ -105,7 +114,21 @@ Start the application:
 python main.py
 ```
 
-Or install it as a package (`pip install .`) and run `vaultos`.
+Or install it as a package (`pip install .` or `pip install vaultos`) and run `vaultos`.
+
+📖 Full documentation: [VaultOS Wiki](https://github.com/mddanish/VaultOS/wiki)
+
+### TUI and Web
+Both interfaces manage the same containers and can run at the same time.
+
+| Feature | TUI | Web |
+|---------|:---:|:---:|
+| List, open, start, stop, delete | ✅ | ✅ |
+| Create (mode, OS/desktop, custom image, network, CPU, memory, login, harden, GPU) | ✅ | ✅ |
+| Custom username and home folder (Advanced) | ✅ | ❌ |
+| Live CPU / memory | ✅ | ❌ |
+| Templates, change expiry, logs, shell, image manager | ✅ | ❌ |
+| Users, roles, sessions, history | ❌ | ✅ |
 
 ### Running Tests
 ```bash
@@ -115,6 +138,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
 
 ### The Dashboard
 *   **Navigation**: Use arrow keys to select containers.
+*   **Buttons**: Create, Start, Stop, Open, Logs, Shell, Expiry, Delete, Refresh. Start and Stop have no key.
 *   **Keybindings**:
     *   `c`: Create New Container
     *   `o`: Open selected desktop in browser
@@ -153,7 +177,7 @@ Once running, open your browser and go to:
 VaultOS maps your port to the container's HTTPS port `3001`. The certificate is self-signed, so accept the browser warning. HTTPS is required for full functionality (video/audio use WebCodecs, which browsers block over plain HTTP).
 
 ### VaultOS Web
-Manage containers from a browser instead of the terminal:
+Manage containers from a browser instead of the terminal (see *TUI and Web* above for what it covers):
 ```bash
 python main.py web            # or: vaultos web
 ```
@@ -217,9 +241,11 @@ python main.py web            # or: vaultos web
 
 *   **WebSocket Issues**: If you use a custom username and experience disconnection, ensure you are using the latest version of VaultOS. The application patches internal container scripts (`/etc/cont-init.d`) to match your username.
 *   **Volume Permissions**: On Linux, creating persistent volumes might result in files owned by `root` or `1000:1000`. VaultOS attempts to `chown` directories, but user-namespace remapping in standard Docker can vary.
+*   **Distros**: Alpine, Arch, Debian, Fedora and Ubuntu, each with i3, KDE, MATE or XFCE.
 *   **Enterprise Linux**: `el` images are deprecated upstream and are no longer offered.
 *   **Resource Limits**: Containers default to **2 CPU Cores** and **1GB RAM**. You can change this per container in the wizard; CPU cannot exceed the host's core count.
-*   **Expiry Changes**: Docker labels cannot change after creation, so expiry changes are saved in `~/.vaultos/expiry.json` (override the folder with `VAULTOS_HOME`). They apply only on this machine.
+*   **Expiry Changes**: Docker labels cannot change after creation, so expiry changes are saved in `~/.vaultos/expiry.json`. They apply only on this machine, in both the TUI and the web.
+*   **Data Folder**: `~/.vaultos` holds `expiry.json`, `templates.json`, `web.json` and `web_history.jsonl`. Set `VAULTOS_HOME` to use another folder (set it the same way for the TUI and the web).
 
 ---
 
@@ -246,7 +272,8 @@ python main.py web            # or: vaultos web
 
 **Author**: Mohammed Danish Amber  
 **Email**: md.danish.amber@live.com  
-**Repository**: [github.com/mddanish/vaultos](https://github.com/mddanish/vaultos)
+**Repository**: [github.com/mddanish/VaultOS](https://github.com/mddanish/VaultOS)  
+**Wiki**: [github.com/mddanish/VaultOS/wiki](https://github.com/mddanish/VaultOS/wiki)
 
 *Built with ❤️ for the open-source community.*
 
