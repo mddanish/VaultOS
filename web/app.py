@@ -7,12 +7,13 @@ also send the header `X-VaultOS: 1`: browsers cannot add it to cross-site
 requests without a CORS preflight, which this server never allows.
 Logins, logouts and every action are written to the history log.
 """
+import asyncio
 import threading
 import time
 from pathlib import Path
 from typing import Optional, Union
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,9 +21,12 @@ from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config import NETWORK_MODES, OS_DESKTOP_MAP, VERSION, get_desktop_label, parse_timer_seconds, validate_username
-from docker_manager import display_name, get_host_port, get_network_mode, get_os_desktop, has_gpu, is_hardened
+from docker_manager import (
+    display_name, get_host_port, get_network_mode, get_os_desktop, get_shell_user, has_gpu, is_hardened,
+)
 from web.auth import DEFAULT_ADMIN, ROLES, can
 from templates import TemplateStore, template_from_config
+from web.shell import bridge
 from web.store import PullJobs
 
 STATIC = Path(__file__).parent / "static"
@@ -39,6 +43,15 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
+}
+# The shell page runs in a frame of the main page, and xterm.js sets inline styles.
+# Only this page allows them; the main page keeps the stricter policy above.
+SHELL_PAGE_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+    ),
+    "X-Frame-Options": "SAMEORIGIN",
 }
 
 
@@ -245,6 +258,11 @@ def create_app(manager, users, sessions, history, clock=time.time, jobs=None, te
     @app.get("/", include_in_schema=False)
     def index():
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/shell", include_in_schema=False)
+    def shell_page():
+        # The WebSocket checks the login and role; this page is only the terminal
+        return FileResponse(STATIC / "shell.html", headers=SHELL_PAGE_HEADERS)
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -546,6 +564,63 @@ def create_app(manager, users, sessions, history, clock=time.time, jobs=None, te
             return logged(request, user, "view logs", container_id[:12],
                           lambda: run(manager.read_logs, vaultos_container(container_id).id, tail))
         return run(manager.read_logs, vaultos_container(container_id).id, tail, since)
+
+    def same_origin(ws: WebSocket):
+        """Browsers always send Origin on WebSockets; it must be this server (no cross-site shells)."""
+        origin = ws.headers.get("origin") or ""
+        host = ws.headers.get("host") or ""
+        return bool(host) and origin in (f"http://{host}", f"https://{host}")
+
+    @app.websocket("/api/containers/{container_id}/shell")
+    async def shell(ws: WebSocket, container_id: str, root: bool = False):
+        """Interactive shell: the desktop user for operators and admins, root for admins only."""
+        ip = ws.client.host if ws.client else ""
+        token = ws.cookies.get(COOKIE)
+        name = sessions.get(token)
+        role = users.role(name) if name else None
+        if not same_origin(ws):
+            await ws.close(code=1008)  # Refused during the handshake: no cross-site shells
+            return
+
+        async def refuse(code, reason):
+            # Accepted first, so the page can show why
+            await ws.accept()
+            await ws.close(code=code, reason=reason[:120])
+
+        if not role:
+            return await refuse(4401, "Login required.")
+        if not can(role, "admin" if root else "manage"):
+            return await refuse(4403, "Only admins can open a root shell." if root else "Not allowed.")
+        try:
+            c = await asyncio.to_thread(vaultos_container, container_id)
+        except HTTPException:
+            return await refuse(4404, "No such VaultOS container.")
+        who = "root" if root else get_shell_user(c)
+        action, target = ("open root shell" if root else "open shell"), f"{container_id[:12]} as {who}"
+        if c.status != "running":
+            history.add(name, action, target, ip, ok=False, detail="The container is not running.")
+            return await refuse(4400, "The container is not running.")
+        try:
+            session = await asyncio.to_thread(manager.open_shell, c.id, None if root else who)
+        except Exception as e:
+            history.add(name, action, target, ip, ok=False, detail=str(e))
+            return await refuse(4500, f"Could not open a shell: {e}")
+        history.add(name, action, target, ip)
+        await ws.accept()
+
+        def still_allowed():
+            # Logout, a removed user or a lower role ends the shell at the next key
+            current = sessions.get(token)
+            r = users.role(current) if current else None
+            return current == name and bool(r) and can(r, "admin" if root else "manage")
+
+        try:
+            await bridge(ws, session, still_allowed)
+        finally:
+            try:
+                await ws.close()
+            except RuntimeError:
+                pass  # Already closed by the browser
 
     @app.post("/api/containers/{container_id}/open", dependencies=[Depends(require_csrf)])
     def open_desktop(container_id: str, request: Request, user: str = Depends(allowed("open"))):

@@ -20,7 +20,7 @@ Both interfaces manage the same containers. Use the TUI for full control on the 
 | Templates | Yes | Yes (operator, admin; same file) |
 | Change expiry / never expire | Yes | Yes (operator, admin) |
 | Container logs | Yes | Yes (operator, admin) |
-| Shell (user or root) | Yes | No |
+| Shell (user or root) | Yes | Yes (operator: desktop user, admin: also root) |
 | App Store: downloaded / available / updates, download, update, remove | Yes | Yes (operator, admin change images) |
 | Download progress with percentage and bar | Yes | Yes |
 | Remove one or all unused images | Yes | Yes (operator, admin; Docker tab) |

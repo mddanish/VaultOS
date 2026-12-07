@@ -1,0 +1,8 @@
+html, body { height: 100%; margin: 0; background: #0b1a14; }
+body { display: flex; flex-direction: column; }
+#term { flex: 1; min-height: 0; padding: .5rem; }
+#term .xterm { height: 100%; }
+#status {
+  padding: .35rem .75rem; color: #9fbfae; background: #08130e;
+  font: 12px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
