@@ -14,7 +14,7 @@ Built with Python and [Textual](https://textual.textualize.io/).
 *   **Dashboards**: Real-time overview of active containers with connection status and live CPU / memory usage, plus Docker host details and the downloaded VaultOS images.
 *   **Desktop Login**: Optional username and password for the web desktop (webtop HTTP basic auth).
 *   **Resource Limits**: Choose CPU cores and memory per container.
-*   **Templates**: Save wizard settings as named presets and reuse them.
+*   **Templates**: Save wizard settings as named presets and reuse them (shared by the TUI and the web).
 *   **Hardened Desktops**: Optional lock-down for shared or kiosk-style desktops.
 *   **GPU Acceleration**: Optional Intel/AMD GPU passthrough (`/dev/dri`) on Linux hosts.
 *   **Image Cleanup**: See which VaultOS images are unused and free disk space. Only VaultOS's own tags are removed; images any container uses are kept.
@@ -132,7 +132,8 @@ Both interfaces manage the same containers and can run at the same time.
 | App Store (download, update, remove desktops, with progress) | ✅ | ✅ |
 | Container logs (follow new lines) | ✅ | ✅ |
 | Remove one or all unused VaultOS images (also custom builds) | ✅ | ✅ |
-| Templates, shell | ✅ | ❌ |
+| Templates (shared file) | ✅ | ✅ |
+| Shell | ✅ | ❌ |
 | Users, roles, sessions, history | ❌ | ✅ |
 
 ### Running Tests
@@ -200,6 +201,7 @@ python main.py web            # or: vaultos web
 *   **Sessions** tab (admin): who is logged in, from which IP, since when and last activity. *End session* logs a user out.
 *   **History** tab (admin): logins (including failed ones), logouts, desktop opens and every action, with time, user, target, IP and result. Filter by user. Passwords are never logged. The history is kept in `~/.vaultos/web_history.jsonl`.
 *   **App Store** tab: every desktop (webtop and Kali Linux) as *Downloaded*, *Available* and *Updates* cards. *Check for updates* compares downloaded desktops with the registry (cached 10 minutes). Operators and admins can *Download*, *Update*, *Update all* and *Remove* (not for images in use). Downloads run one at a time on the server with a percentage and progress bar, keep running when the page is closed, and are logged in *History*. Viewers see the store but cannot change it.
+*   **Templates** (operator, admin): the create form can *Use template* to fill in its settings, *Save settings as template* when you click Create, and delete a template. Same `~/.vaultos/templates.json` as the TUI wizard; name, port and the login password are never saved.
 *   **CPU / Memory** (every role): live CPU % and memory use / limit of running containers with small bars, updated every 5 seconds (one sample is shared by all users).
 *   **More actions** (⋮, operator, admin): *Logs*, *Change expiry* and *Delete*.
 *   **Logs** (operator, admin): *Logs* in the ⋮ menu shows its last 500 log lines and follows new lines every 2 seconds (switch *Follow new lines* off to stop), like `l` in the TUI. Opening a log is logged in *History*.

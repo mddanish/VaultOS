@@ -10,18 +10,19 @@ Logins, logouts and every action are written to the history log.
 import threading
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config import NETWORK_MODES, OS_DESKTOP_MAP, VERSION, get_desktop_label, parse_timer_seconds
 from docker_manager import display_name, get_host_port, get_network_mode, get_os_desktop, has_gpu, is_hardened
 from web.auth import DEFAULT_ADMIN, ROLES, can
+from templates import TemplateStore, template_from_config
 from web.store import PullJobs
 
 STATIC = Path(__file__).parent / "static"
@@ -76,6 +77,18 @@ class StoreImageBody(BaseModel):
 class ExpiryBody(BaseModel):
     timer: Optional[str] = Field(default=None, max_length=20)  # e.g. 30m, 2h, 1d
     never: bool = False
+
+
+class TemplateBody(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    settings: dict[str, Union[StrictBool, StrictInt, StrictFloat, str]] = Field(max_length=30)
+
+    @field_validator("settings")
+    @classmethod
+    def short_values(cls, value):
+        if any(isinstance(v, str) and len(v) > 255 for v in value.values()):
+            raise ValueError("Template values are limited to 255 characters.")
+        return value
 
 
 class ImageIdBody(BaseModel):
@@ -151,7 +164,8 @@ def create_config(body: CreateBody):
     return config
 
 
-def create_app(manager, users, sessions, history, clock=time.time, jobs=None):
+def create_app(manager, users, sessions, history, clock=time.time, jobs=None, templates=TemplateStore):
+    """templates: called with no arguments for a TemplateStore (read fresh, so TUI changes show up)."""
     if jobs is None:
         jobs = PullJobs(manager)
     if jobs.on_finish is None:
@@ -296,6 +310,45 @@ def create_app(manager, users, sessions, history, clock=time.time, jobs=None):
                 for i in images
             ],
         }
+
+    # ---------- templates (shared with the TUI wizard) ----------
+
+    def template_store():
+        try:
+            return templates()
+        except OSError as e:
+            raise HTTPException(500, f"Could not read templates: {e}")
+
+    @app.get("/api/templates", dependencies=[Depends(allowed("manage"))])
+    def list_templates():
+        store = template_store()
+        return [{"name": n, "settings": store.get(n)} for n in store.names()]
+
+    @app.post("/api/templates", dependencies=[Depends(require_csrf)], status_code=201)
+    def save_template(body: TemplateBody, request: Request, user: str = Depends(allowed("manage"))):
+        def work():
+            store = template_store()
+            try:
+                return store.save(body.name, template_from_config(body.settings))
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+            except OSError as e:
+                raise HTTPException(500, f"Could not save template: {e}")
+        name = logged(request, user, "save template", body.name.strip(), work)
+        return {"name": name}
+
+    @app.delete("/api/templates/{name}", dependencies=[Depends(require_csrf)])
+    def delete_template(name: str, request: Request, user: str = Depends(allowed("manage"))):
+        def work():
+            store = template_store()
+            if name not in store.names():
+                raise HTTPException(404, "No such template.")
+            try:
+                store.delete(name)
+            except OSError as e:
+                raise HTTPException(500, f"Could not delete template: {e}")
+        logged(request, user, "delete template", name, work)
+        return {"ok": True}
 
     # ---------- images (Docker tab) ----------
 
