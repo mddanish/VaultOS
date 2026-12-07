@@ -21,6 +21,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from config import NETWORK_MODES, OS_DESKTOP_MAP, VERSION, get_desktop_label
 from docker_manager import display_name, get_host_port, get_network_mode, get_os_desktop, has_gpu, is_hardened
 from web.auth import DEFAULT_ADMIN, ROLES, can
+from web.store import PullJobs
 
 STATIC = Path(__file__).parent / "static"
 COOKIE = "vaultos_session"
@@ -58,6 +59,18 @@ class UserUpdateBody(BaseModel):
 class PasswordBody(BaseModel):
     current: str = Field(max_length=1024)
     new: str = Field(max_length=1024)
+
+
+class StorePullBody(BaseModel):
+    images: list[str] = Field(min_length=1, max_length=50)
+
+
+class StoreImageBody(BaseModel):
+    image: str = Field(max_length=255)
+
+
+class StoreCheckBody(BaseModel):
+    force: bool = False
 
 
 class CreateBody(BaseModel):
@@ -125,7 +138,15 @@ def create_config(body: CreateBody):
     return config
 
 
-def create_app(manager, users, sessions, history, clock=time.time):
+def create_app(manager, users, sessions, history, clock=time.time, jobs=None):
+    if jobs is None:
+        jobs = PullJobs(manager)
+    if jobs.on_finish is None:
+        # Each finished download goes into the history, like the other actions
+        jobs.on_finish = lambda job: history.add(
+            job["user"], "download image", job["image"], job["ip"],
+            ok=job["state"] == "done", detail=job["error"] or "",
+        )
     app = FastAPI(title="VaultOS Web", version=VERSION, docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -262,6 +283,70 @@ def create_app(manager, users, sessions, history, clock=time.time):
                 for i in images
             ],
         }
+
+    # ---------- app store ----------
+
+    def store_catalog():
+        try:
+            return manager.catalog()
+        except Exception as e:
+            raise HTTPException(503, f"Docker is not reachable: {e}")
+
+    def public_job(job):
+        return {k: job[k] for k in ("id", "image", "user", "state", "percent", "message", "result", "error")}
+
+    @app.get("/api/store", dependencies=[Depends(allowed("view"))])
+    def store():
+        """Desktops VaultOS offers, the download queue, and the last update check (no network)."""
+        entries = store_catalog()
+        active = jobs.active()
+        updates, checked = jobs.updates, jobs.updates_checked
+        return {
+            "entries": [
+                {**e, "busy": e["image"] in active,
+                 "update": updates.get(e["image"]) if e["downloaded"] else None}
+                for e in entries
+            ],
+            "jobs": [public_job(j) for j in jobs.list()],
+            "checked": checked,
+        }
+
+    @app.get("/api/store/jobs", dependencies=[Depends(allowed("view"))])
+    def store_jobs():
+        return [public_job(j) for j in jobs.list()]
+
+    @app.post("/api/store/check", dependencies=[Depends(require_csrf), Depends(allowed("view"))])
+    def store_check(body: StoreCheckBody):
+        refs = [e["image"] for e in store_catalog() if e["downloaded"]]
+        try:
+            updates, checked = jobs.check_updates(refs, force=body.force)
+        except Exception as e:
+            raise HTTPException(503, f"Update check failed: {e}")
+        return {"updates": updates, "checked": checked}
+
+    @app.post("/api/store/pull", dependencies=[Depends(require_csrf)], status_code=202)
+    def store_pull(body: StorePullBody, request: Request, user: str = Depends(allowed("manage"))):
+        offered = {e["image"] for e in store_catalog()}
+        unknown = [ref for ref in body.images if ref not in offered]
+        if unknown:
+            raise HTTPException(400, f"Not in the App Store: {unknown[0]}")
+        return {"jobs": [public_job(jobs.add(ref, user, client_ip(request))) for ref in dict.fromkeys(body.images)]}
+
+    @app.post("/api/store/remove", dependencies=[Depends(require_csrf)])
+    def store_remove(body: StoreImageBody, request: Request, user: str = Depends(allowed("manage"))):
+        def work():
+            if body.image not in {e["image"] for e in store_catalog()}:
+                raise HTTPException(400, f"Not in the App Store: {body.image}")
+            if body.image in jobs.active():
+                raise HTTPException(400, "This image is downloading.")
+            image = next((i for i in run(manager.list_images) if body.image in i["tags"]), None)
+            if image is None:
+                raise HTTPException(404, "This image is not downloaded.")
+            if image["in_use"]:
+                raise HTTPException(400, "This image is used by a container. Delete the container first.")
+            run(manager.remove_image, image)
+        logged(request, user, "remove image", body.image, work)
+        return {"ok": True}
 
     @app.get("/api/containers", dependencies=[Depends(allowed("view"))])
     def containers():

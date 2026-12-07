@@ -9,7 +9,7 @@
 | `docker_manager.py` | All Docker operations. Used by the TUI and the web. |
 | `config.py` | Defaults, labels, OS list and input validation. Used by the TUI and the web. |
 | `expiry_store.py`, `templates.py`, `storage.py` | Files in `~/.vaultos`. |
-| `web/` | VaultOS Web: FastAPI app (`app.py`), users / sessions / history (`auth.py`), command line (`cli.py`), page (`static/`). |
+| `web/` | VaultOS Web: FastAPI app (`app.py`), users / sessions / history (`auth.py`), App Store download queue (`store.py`), command line (`cli.py`), page (`static/`). |
 | `tests/` | pytest tests. |
 
 Put shared logic in `docker_manager.py` or `config.py`, so the TUI and the web stay the same.

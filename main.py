@@ -339,8 +339,14 @@ class VaultOSApp(App):
                 is_downloading = True
             self.app.call_from_thread(dl_modal.update_status, msg)
 
+        def percent_handler(value: int):
+            if is_downloading:
+                self.app.call_from_thread(dl_modal.update_percent, value)
+
         try:
-            cid = self.manager.create_container(config, progress_callback=progress_handler)
+            cid = self.manager.create_container(
+                config, progress_callback=progress_handler, percent_callback=percent_handler
+            )
             if is_downloading:
                 self.app.call_from_thread(dl_modal.dismiss)
             port = config.get('port')

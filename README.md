@@ -18,7 +18,7 @@ Built with Python and [Textual](https://textual.textualize.io/).
 *   **Hardened Desktops**: Optional lock-down for shared or kiosk-style desktops.
 *   **GPU Acceleration**: Optional Intel/AMD GPU passthrough (`/dev/dri`) on Linux hosts.
 *   **Image Cleanup**: See which VaultOS images are unused and free disk space. Only VaultOS's own tags are removed; images any container uses are kept.
-*   **Image Manager**: A *Store* of every webtop desktop to download ahead of time or update, plus custom images in the wizard.
+*   **App Store**: Every webtop desktop as *Downloaded*, *Available* and *Updates*; download, update or remove with a percentage progress bar (TUI and web). Custom images in the wizard.
 *   **VaultOS Web**: Manage containers from a browser (`vaultos web`) with users, roles and session history.
 *   **Quick Actions**: Open a desktop in your browser, change or remove an expiry, and delete with confirmation.
 *   **Creation Wizard**: Step-by-step wizard to deploy new desktops.
@@ -148,7 +148,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
     *   `l`: View logs of selected container (follows new lines; `f` toggles follow, `Esc` closes)
     *   `s`: Open a shell in a popup as the desktop user (`abc` or your custom user). Type `exit`, press `Ctrl+]` or click *Close* to return to the dashboard. Full-screen programs (`top`, `vi`, `nano`) work, and the shell follows the popup size.
     *   `S`: Open a root shell in a popup
-    *   `i`: Manage images. *Installed* tab: list VaultOS images (webtop and `vaultos-custom-*`), remove one, or remove all unused. *Store* tab: every webtop OS/desktop for this machine with its status; *Download / Update* pulls the selected one, *Update All* re-pulls every downloaded desktop. Running containers keep the old image until they are re-created.
+    *   `i`: Manage images. *Installed* tab: list VaultOS images (webtop and `vaultos-custom-*`), remove one, or remove all unused. *App Store* tab: every webtop OS/desktop for this machine, in three lists: *Downloaded*, *Available* and *Updates* (downloaded desktops with a newer image in the registry; checked when the tab opens and with *Check Updates*). *Download* / *Update* pulls the selected desktop, *Update All* pulls every desktop in *Updates*, *Remove* deletes a downloaded desktop no container uses. Downloads show a progress bar with a percentage. Running containers keep the old image until they are re-created.
     *   `d`: Delete selected container (asks for confirmation)
     *   `r`: Refresh List
     *   `q`: Quit
@@ -195,6 +195,7 @@ python main.py web            # or: vaultos web
 *   **Users** tab (admin): add users, change roles, reset passwords, remove users. The last admin cannot be removed or demoted, and nobody can remove their own account. A changed role takes effect at once; changing a user's role or password, or removing them, ends their sessions.
 *   **Sessions** tab (admin): who is logged in, from which IP, since when and last activity. *End session* logs a user out.
 *   **History** tab (admin): logins (including failed ones), logouts, desktop opens and every action, with time, user, target, IP and result. Filter by user. Passwords are never logged. The history is kept in `~/.vaultos/web_history.jsonl`.
+*   **App Store** tab: every webtop desktop as *Downloaded*, *Available* and *Updates* cards. *Check for updates* compares downloaded desktops with the registry (cached 10 minutes). Operators and admins can *Download*, *Update*, *Update all* and *Remove* (not for images in use). Downloads run one at a time on the server with a percentage and progress bar, keep running when the page is closed, and are logged in *History*. Viewers see the store but cannot change it.
 *   **Docker** tab (every role): Docker engine and API version, host OS, CPUs and memory, and the downloaded VaultOS images with size, date and whether a container uses them.
 *   **Account** tab: every user can change their own password.
 *   Users can also be managed from the command line (each option runs and exits):
@@ -264,7 +265,7 @@ python main.py web            # or: vaultos web
 *   [x] Live Log Viewer within the TUI.
 *   [x] Direct Shell Access (`exec`) from the dashboard, in a popup terminal.
 *   [x] Network Configuration (Bridge/Host mode toggles).
-*   [x] Image Manager: Store of desktops (download/update) and custom images.
+*   [x] App Store of desktops (download, update, remove, update check) and custom images.
 
 ### VaultOS Web
 *   [x] **Web-Based Interface**: Browser dashboard to manage containers without a terminal (`vaultos web`).
