@@ -133,10 +133,10 @@ class ImagesModal(ModalScreen):
         table.add_column("Created", key="created", width=19)
         table.add_column("Status", key="status", width=8)
         store = self.query_one("#store_table", DataTable)
-        store.add_column("OS", key="os", width=8)
+        store.add_column("OS", key="os", width=10)
         store.add_column("Desktop", key="desktop", width=8)
         store.add_column("Image", key="image")
-        store.add_column("Status", key="status", width=30)
+        store.add_column("Status", key="status", width=36)
         self.load_images()
 
     @on(TabbedContent.TabActivated, "#images_tabs")

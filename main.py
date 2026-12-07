@@ -33,7 +33,7 @@ COLUMNS = [
     ("ID", "id", 12),
     ("Name", "name", None),
     ("Status", "status", 10),
-    ("OS", "os", 6),
+    ("OS", "os", 10),
     ("Desktop", "desktop", 7),
     ("Port", "port", 10),
     ("CPU", "cpu", 6),
