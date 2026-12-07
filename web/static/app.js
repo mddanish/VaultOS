@@ -814,6 +814,8 @@ function updateModeFields() {
   $$(".needs-os").forEach((e) => e.classList.toggle("d-none", mode === "default"));
   $$(".needs-timer").forEach((e) => e.classList.toggle("d-none", mode !== "ephemeral"));
   $$(".needs-volume").forEach((e) => e.classList.toggle("d-none", mode !== "persistent"));
+  const advanced = mode === "persistent" && $("#create-advanced").checked;
+  $$(".needs-advanced").forEach((e) => e.classList.toggle("d-none", !advanced));
 }
 
 function resetCreateForm() {
@@ -842,8 +844,9 @@ async function loadTemplates(selected) {
 function applyTemplate(t) {
   const form = $("#create-form");
   // Fields the template does not set go back to their defaults; name, port and password stay
-  const defaults = { cpus: "2", memory_gb: "1", web_user: "", timer: "", image: "", volume: "" };
+  const defaults = { cpus: "2", memory_gb: "1", web_user: "", timer: "", image: "", volume: "", username: "", homedir: "" };
   for (const [k, v] of Object.entries(defaults)) form[k].value = k in t ? String(t[k]) : v;
+  form.advanced.checked = Boolean(t.advanced);
   form.harden.checked = Boolean(t.harden);
   form.gpu.checked = Boolean(t.gpu);
   const mode = ["default", "persistent", "ephemeral"].includes(t.type) ? t.type : "default";
@@ -859,7 +862,8 @@ function applyTemplate(t) {
 
 // The settings a template keeps (the server drops anything else)
 function templateSettings(body) {
-  const keep = ["type", "network", "harden", "gpu", "cpus", "memory_gb", "web_user", "os", "desktop", "image", "timer", "volume"];
+  const keep = ["type", "network", "harden", "gpu", "cpus", "memory_gb", "web_user", "os", "desktop", "image", "timer", "volume",
+    "advanced", "username", "homedir"];
   const settings = {};
   for (const k of keep) {
     if (body[k] === undefined || body[k] === null || body[k] === "") continue;
@@ -881,7 +885,10 @@ async function createContainer(event) {
   };
   if (f.type !== "default") Object.assign(body, { os: f.os, desktop: f.desktop, image: f.image || null });
   if (f.type === "ephemeral") body.timer = f.timer;
-  if (f.type === "persistent") body.volume = f.volume;
+  if (f.type === "persistent") {
+    body.volume = f.volume;
+    if (form.advanced.checked) Object.assign(body, { advanced: true, username: (f.username || "").trim(), homedir: (f.homedir || "").trim() });
+  }
   const error = $("#create-error");
   error.classList.add("d-none");
   if (!body.name || !f.port) {
@@ -1074,6 +1081,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   $("#create-modal").addEventListener("shown.bs.modal", () => $("#create-form [name=name]").focus());
   $$("#create-form [name=type]").forEach((r) => r.addEventListener("change", updateModeFields));
+  $("#create-advanced").addEventListener("change", updateModeFields);
   $("#create-form").addEventListener("submit", createContainer);
   $("#template-select").addEventListener("change", (e) => {
     $("#template-delete").disabled = !e.target.value;

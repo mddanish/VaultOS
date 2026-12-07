@@ -477,6 +477,35 @@ class TestContainerApi(WebCase):
         config = self.manager.calls[-1][1]
         self.assertEqual((config["os"], config["desktop"]), ("kali", "xfce"))
 
+    def test_create_advanced(self):
+        r = self.create(type="persistent", os="kali", desktop="xfce", volume="/data/k", advanced=True,
+                        username=" dev ", homedir=" /home/me/dev ")
+        self.assertEqual(r.status_code, 201, r.text)
+        config = self.manager.calls[-1][1]
+        self.assertEqual((config["advanced"], config["username"], config["homedir"], config["volume"]),
+                         (True, "dev", "/home/me/dev", "/data/k"))
+        # Advanced fields are ignored unless the switch is on, and outside persistent mode
+        self.create(type="persistent", os="arch", desktop="i3", volume="/d", username="dev", homedir="/h")
+        self.assertNotIn("username", self.manager.calls[-1][1])
+        self.create(type="ephemeral", os="arch", desktop="i3", timer="1h", advanced=True, username="dev", homedir="/h")
+        self.assertNotIn("username", self.manager.calls[-1][1])
+
+    def test_create_advanced_rejected(self):
+        base = {"type": "persistent", "os": "arch", "desktop": "i3", "volume": "/d", "advanced": True}
+        cases = [
+            {"username": "dev"},                          # no home folder
+            {"homedir": "/h"},                            # no username
+            {"username": "Dev", "homedir": "/h"},         # uppercase
+            {"username": "abc", "homedir": "/h"},         # reserved
+            {"username": "root", "homedir": "/h"},
+            {"username": "a;rm", "homedir": "/h"},
+            {"username": "x" * 33, "homedir": "/h"},
+        ]
+        for extra in cases:
+            r = self.create(**base, **extra)
+            self.assertEqual(r.status_code, 400, extra)
+        self.assertEqual([c for c in self.manager.calls if c[0] == "create"], [])
+
     def test_create_rejected(self):
         cases = [
             {"type": "weird"},
