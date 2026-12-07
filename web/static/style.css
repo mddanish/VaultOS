@@ -26,3 +26,11 @@ label.check { display: flex; align-items: center; gap: .4rem; }
 input, select { font: inherit; padding: .3rem .4rem; border-radius: 4px; border: 1px solid #8888; background: transparent; color: inherit; }
 #message { min-height: 1.4em; }
 #message.error { color: var(--bad); }
+nav { display: flex; gap: .3rem; }
+.tab { border-color: #fff6; color: #fff; }
+.tab.active { background: #fff; color: var(--accent); }
+.who { display: flex; gap: .6rem; align-items: center; }
+.hint { opacity: .75; font-size: .85rem; }
+label.inline { display: flex; align-items: center; gap: .4rem; }
+td.fail { color: var(--bad); }
+header { gap: 1rem; flex-wrap: wrap; }

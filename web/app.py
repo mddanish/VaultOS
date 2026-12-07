@@ -1,15 +1,17 @@
 """
 VaultOS Web API and page.
 
-All /api routes except session/login need a valid session cookie. Requests that
-change anything must also send the header `X-VaultOS: 1`: browsers cannot add
-it to cross-site requests without a CORS preflight, which this server never allows.
+All /api routes except session/login need a valid session cookie, and each
+route checks the user's role (see web.auth). Requests that change anything must
+also send the header `X-VaultOS: 1`: browsers cannot add it to cross-site
+requests without a CORS preflight, which this server never allows.
+Logins, logouts and every action are written to the history log.
 """
 import time
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,6 +20,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config import NETWORK_MODES, OS_DESKTOP_MAP, VERSION, get_desktop_label
 from docker_manager import display_name, get_host_port, get_network_mode, get_os_desktop
+from web.auth import DEFAULT_ADMIN, ROLES, can
 
 STATIC = Path(__file__).parent / "static"
 COOKIE = "vaultos_session"
@@ -34,7 +37,24 @@ SECURITY_HEADERS = {
 
 
 class LoginBody(BaseModel):
+    username: str = Field(default=DEFAULT_ADMIN, max_length=64)
     password: str = Field(max_length=1024)
+
+
+class NewUserBody(BaseModel):
+    name: str = Field(max_length=64)
+    role: str
+    password: str = Field(max_length=1024)
+
+
+class UserUpdateBody(BaseModel):
+    role: Optional[str] = None
+    password: Optional[str] = Field(default=None, max_length=1024)
+
+
+class PasswordBody(BaseModel):
+    current: str = Field(max_length=1024)
+    new: str = Field(max_length=1024)
 
 
 class CreateBody(BaseModel):
@@ -99,7 +119,7 @@ def create_config(body: CreateBody):
     return config
 
 
-def create_app(manager, passwords, sessions, clock=time.time):
+def create_app(manager, users, sessions, history, clock=time.time):
     app = FastAPI(title="VaultOS Web", version=VERSION, docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -109,16 +129,32 @@ def create_app(manager, passwords, sessions, clock=time.time):
             response.headers.setdefault(k, v)
         return response
 
-    def require_session(request: Request):
-        if not sessions.valid(request.cookies.get(COOKIE)):
+    def client_ip(request):
+        return request.client.host if request.client else ""
+
+    def current_user(request: Request):
+        """(name, role) of the logged-in user. The role is read on every request,
+        so role changes and removed users take effect at once."""
+        name = sessions.get(request.cookies.get(COOKIE))
+        role = users.role(name) if name else None
+        if not role:
             raise HTTPException(401, "Login required.")
+        return name, role
 
     def require_csrf(request: Request):
         if request.headers.get(CSRF_HEADER) != "1":
             raise HTTPException(403, "Missing X-VaultOS header.")
 
-    auth = [Depends(require_session)]
-    change = [Depends(require_csrf), Depends(require_session)]
+    def allowed(permission):
+        def check(request: Request):
+            name, role = current_user(request)
+            if not can(role, permission):
+                raise HTTPException(403, f"Your role ({role}) cannot do this.")
+            return name
+        return check
+
+    def changes(permission):
+        return [Depends(require_csrf), Depends(allowed(permission))]
 
     def vaultos_container(container_id):
         for c in manager.list_containers():
@@ -132,72 +168,181 @@ def create_app(manager, passwords, sessions, clock=time.time):
         except (RuntimeError, ValueError) as e:
             raise HTTPException(400, str(e))
 
+    def logged(request, user, action, target, work):
+        """Runs work(); records the action as succeeded or failed, then returns or raises."""
+        try:
+            result = work()
+        except HTTPException as e:
+            history.add(user, action, target, client_ip(request), ok=False, detail=e.detail)
+            raise
+        history.add(user, action, target, client_ip(request))
+        return result
+
     @app.get("/", include_in_schema=False)
     def index():
         return FileResponse(STATIC / "index.html")
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+    # ---------- session ----------
+
     @app.get("/api/session")
     def session(request: Request):
-        return {"authenticated": sessions.valid(request.cookies.get(COOKIE)), "version": VERSION}
+        name = sessions.get(request.cookies.get(COOKIE))
+        role = users.role(name) if name else None
+        return {"authenticated": bool(role), "user": name if role else None, "role": role, "version": VERSION}
 
     @app.post("/api/login", dependencies=[Depends(require_csrf)])
-    def login(body: LoginBody, response: Response):
+    def login(body: LoginBody, request: Request, response: Response):
+        ip = client_ip(request)
         wait = sessions.locked_for()
         if wait:
             raise HTTPException(429, f"Too many failed logins. Try again in {wait}s.")
-        if not passwords.verify(body.password):
+        name = body.username.strip().lower()
+        role = users.verify(name, body.password)
+        if not role:
             sessions.record_failure()
-            raise HTTPException(401, "Wrong password.")
+            history.add(name[:64], "login", ip=ip, ok=False, detail="wrong username or password")
+            raise HTTPException(401, "Wrong username or password.")
         sessions.record_success()
-        response.set_cookie(COOKIE, sessions.create(), httponly=True, samesite="strict",
+        history.add(name, "login", ip=ip)
+        response.set_cookie(COOKIE, sessions.create(name, ip), httponly=True, samesite="strict",
                             max_age=sessions.lifetime, path="/")
-        return {"ok": True}
+        return {"user": name, "role": role}
 
     @app.post("/api/logout", dependencies=[Depends(require_csrf)])
     def logout(request: Request, response: Response):
-        sessions.revoke(request.cookies.get(COOKIE))
+        s = sessions.revoke(request.cookies.get(COOKIE))
+        if s:
+            history.add(s["user"], "logout", ip=client_ip(request))
         response.delete_cookie(COOKIE, path="/")
         return {"ok": True}
 
-    @app.get("/api/options", dependencies=auth)
+    @app.post("/api/account/password", dependencies=[Depends(require_csrf)])
+    def change_own_password(body: PasswordBody, request: Request):
+        name, _ = current_user(request)
+
+        def work():
+            if not users.verify(name, body.current):
+                raise HTTPException(400, "Current password is wrong.")
+            run(users.set_password, name, body.new)
+        logged(request, name, "change password", name, work)
+        return {"ok": True}
+
+    # ---------- containers ----------
+
+    @app.get("/api/options", dependencies=[Depends(allowed("view"))])
     def options():
         return {
             "os": {o: [{"value": d, "label": get_desktop_label(d)} for d in ds] for o, ds in OS_DESKTOP_MAP.items()},
             "networks": list(NETWORK_MODES),
             "modes": list(MODES),
+            "roles": list(ROLES),
         }
 
-    @app.get("/api/containers", dependencies=auth)
+    @app.get("/api/containers", dependencies=[Depends(allowed("view"))])
     def containers():
         now = clock()
         # Same as the dashboard refresh: expired containers are removed here
         return [container_row(manager, c, now) for c in run(manager.get_and_prune_containers)]
 
-    @app.post("/api/containers", dependencies=change, status_code=201)
-    def create(body: CreateBody):
-        try:
-            config = create_config(body)
-        except ValueError as e:
-            raise HTTPException(400, str(e))
-        cid = run(manager.create_container, config)
+    @app.post("/api/containers", dependencies=[Depends(require_csrf)], status_code=201)
+    def create(body: CreateBody, request: Request, user: str = Depends(allowed("manage"))):
+        def work():
+            try:
+                config = create_config(body)
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+            return run(manager.create_container, config)
+        cid = logged(request, user, "create", body.name, work)
         return {"id": cid}
 
-    @app.post("/api/containers/{container_id}/start", dependencies=change)
-    def start(container_id: str):
-        run(manager.start_container, vaultos_container(container_id).id)
+    def container_action(action, method):
+        def handler(container_id: str, request: Request, user: str = Depends(allowed("manage"))):
+            def work():
+                c = vaultos_container(container_id)
+                run(method, c.id)
+                return c
+            logged(request, user, action, container_id[:12], work)
+            return {"ok": True}
+        return handler
+
+    app.post("/api/containers/{container_id}/start", dependencies=[Depends(require_csrf)])(
+        container_action("start", manager.start_container))
+    app.post("/api/containers/{container_id}/stop", dependencies=[Depends(require_csrf)])(
+        container_action("stop", manager.stop_container))
+    app.delete("/api/containers/{container_id}", dependencies=[Depends(require_csrf)])(
+        container_action("delete", manager.delete_container))
+
+    @app.post("/api/containers/{container_id}/open", dependencies=[Depends(require_csrf)])
+    def open_desktop(container_id: str, request: Request, user: str = Depends(allowed("open"))):
+        """Records a desktop connection and returns the port to open."""
+        def work():
+            row = container_row(manager, vaultos_container(container_id), clock())
+            if row["status"] != "running" or not row["port"]:
+                raise HTTPException(400, "The container is not running.")
+            return row
+        row = logged(request, user, "open", container_id[:12], work)
+        return {"port": row["port"]}
+
+    # ---------- admin: users, sessions, history ----------
+
+    @app.get("/api/users", dependencies=[Depends(allowed("admin"))])
+    def list_users():
+        return users.list()
+
+    @app.post("/api/users", dependencies=[Depends(require_csrf)], status_code=201)
+    def add_user(body: NewUserBody, request: Request, admin: str = Depends(allowed("admin"))):
+        name = body.name.strip().lower()
+        logged(request, admin, "add user", f"{name} ({body.role})",
+               lambda: run(users.add, name, body.password, body.role))
+        return {"name": name, "role": body.role}
+
+    @app.patch("/api/users/{name}", dependencies=[Depends(require_csrf)])
+    def update_user(name: str, body: UserUpdateBody, request: Request, admin: str = Depends(allowed("admin"))):
+        if body.role is None and body.password is None:
+            raise HTTPException(400, "Nothing to change.")
+        if body.role is not None:
+            logged(request, admin, "change role", f"{name} -> {body.role}", lambda: run(users.set_role, name, body.role))
+        if body.password is not None:
+            logged(request, admin, "reset password", name, lambda: run(users.set_password, name, body.password))
+        if name != admin:
+            # Make the user log in again with the new role or password
+            sessions.revoke_user(name)
         return {"ok": True}
 
-    @app.post("/api/containers/{container_id}/stop", dependencies=change)
-    def stop(container_id: str):
-        run(manager.stop_container, vaultos_container(container_id).id)
+    @app.delete("/api/users/{name}", dependencies=[Depends(require_csrf)])
+    def remove_user(name: str, request: Request, admin: str = Depends(allowed("admin"))):
+        def work():
+            if name == admin:
+                raise HTTPException(400, "You cannot remove your own account.")
+            run(users.remove, name)
+        logged(request, admin, "remove user", name, work)
+        sessions.revoke_user(name)
         return {"ok": True}
 
-    @app.delete("/api/containers/{container_id}", dependencies=change)
-    def delete(container_id: str):
-        run(manager.delete_container, vaultos_container(container_id).id)
+    @app.get("/api/sessions", dependencies=[Depends(allowed("admin"))])
+    def active_sessions(request: Request):
+        mine = sessions.session_id(request.cookies.get(COOKIE))
+        return [
+            {"id": s["id"], "user": s["user"], "ip": s["ip"], "created": s["created"],
+             "last_seen": s["last_seen"], "current": s["id"] == mine}
+            for s in sessions.active()
+        ]
+
+    @app.delete("/api/sessions/{session_id}", dependencies=[Depends(require_csrf)])
+    def end_session(session_id: str, request: Request, admin: str = Depends(allowed("admin"))):
+        def work():
+            user = sessions.revoke_id(session_id)
+            if user is None:
+                raise HTTPException(404, "No such session.")
+            return user
+        logged(request, admin, "end session", session_id, work)
         return {"ok": True}
+
+    @app.get("/api/history", dependencies=[Depends(allowed("admin"))])
+    def get_history(limit: int = Query(200, ge=1, le=1000), user: Optional[str] = Query(None, max_length=64)):
+        return history.recent(limit, user or None)
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):

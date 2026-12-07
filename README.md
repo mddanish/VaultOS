@@ -19,7 +19,7 @@ Built with Python and [Textual](https://textual.textualize.io/).
 *   **GPU Acceleration**: Optional Intel/AMD GPU passthrough (`/dev/dri`) on Linux hosts.
 *   **Image Cleanup**: See which VaultOS images are unused and free disk space. Only VaultOS's own tags are removed; images any container uses are kept.
 *   **Image Manager**: A *Store* of every webtop desktop to download ahead of time or update, plus custom images in the wizard.
-*   **VaultOS Web**: Manage containers from a browser (`vaultos web`) with an admin login.
+*   **VaultOS Web**: Manage containers from a browser (`vaultos web`) with users, roles and session history.
 *   **Quick Actions**: Open a desktop in your browser, change or remove an expiry, and delete with confirmation.
 *   **Creation Wizard**: Step-by-step wizard to deploy new desktops.
     *   **Multiple Distros**: Alpine, Ubuntu, Fedora, Arch, and more.
@@ -157,10 +157,25 @@ Manage containers from a browser instead of the terminal:
 ```bash
 python main.py web            # or: vaultos web
 ```
-*   The first run asks for an admin password (min 8 characters). It is stored as a salted PBKDF2 hash in `~/.vaultos/web.json` (file mode 0600). Change it with `vaultos web --set-password`.
-*   Then open `http://127.0.0.1:8080/` and log in. The page lists containers (refreshed every 10 seconds) with *Open*, *Start*, *Stop* and *Delete*, and a *Create* form with the wizard's options (mode, OS/desktop or custom image, network, timer, volume, CPU/memory, desktop login, harden, GPU). Advanced custom users are TUI-only.
+*   The first run creates the user `admin` and asks for its password (min 8 characters). Then open `http://127.0.0.1:8080/` and log in.
 *   Options: `--host` (default `127.0.0.1`, this computer only) and `--port` (default `8080`).
-*   Security: sessions last 8 hours and end when the server restarts; 5 wrong passwords lock logins for 60 seconds. The server speaks plain HTTP. Anyone who logs in controls Docker on this machine (including mounting host folders), so only use `--host 0.0.0.0` on a trusted network behind a TLS reverse proxy.
+*   **Roles**:
+    *   `admin`: everything below, plus the *Users*, *Sessions* and *History* tabs.
+    *   `operator`: create, start, stop, delete and open containers.
+    *   `viewer`: list and open containers.
+*   **Users** tab (admin): add users, change roles, reset passwords, remove users. The last admin cannot be removed or demoted, and nobody can remove their own account. A changed role takes effect at once; changing a user's role or password, or removing them, ends their sessions.
+*   **Sessions** tab (admin): who is logged in, from which IP, since when and last activity. *End session* logs a user out.
+*   **History** tab (admin): logins (including failed ones), logouts, desktop opens and every action, with time, user, target, IP and result. Filter by user. Passwords are never logged. The history is kept in `~/.vaultos/web_history.jsonl`.
+*   **Account** tab: every user can change their own password.
+*   Users can also be managed from the command line (each option runs and exits):
+    ```bash
+    vaultos web --list-users
+    vaultos web --add-user dana --role operator     # asks for a password
+    vaultos web --set-password --user dana          # default user: admin
+    vaultos web --remove-user dana
+    ```
+*   Users are stored with salted PBKDF2 password hashes in `~/.vaultos/web.json` (file mode 0600). A `web.json` from VaultOS 1.9.0 is read as the user `admin`.
+*   Security: sessions last 8 hours and end when the server restarts; 5 wrong passwords lock logins for 60 seconds. The server speaks plain HTTP. Operators and admins control Docker on this machine (including mounting host folders), so only use `--host 0.0.0.0` on a trusted network behind a TLS reverse proxy.
 
 ---
 
@@ -221,9 +236,9 @@ python main.py web            # or: vaultos web
 
 ### VaultOS Web
 *   [x] **Web-Based Interface**: Browser dashboard to manage containers without a terminal (`vaultos web`).
-*   [x] **Admin Login**: Single admin password, session cookies, login lockout.
-*   [ ] **User Roles**: Multiple users with role-based access control.
-*   [ ] **Session History**: Connection and action history.
+*   [x] **Login**: Session cookies and login lockout.
+*   [x] **User Roles**: Multiple users with admin, operator and viewer roles.
+*   [x] **Session History**: Active sessions, plus a history of logins, desktop opens and actions.
 
 ---
 

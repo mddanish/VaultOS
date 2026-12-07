@@ -10,14 +10,22 @@
 <body>
   <header>
     <h1>VaultOS <span id="version"></span></h1>
-    <button id="logout" class="hidden">Log out</button>
+    <nav id="nav" class="hidden">
+      <button data-view="containers" class="tab active">Containers</button>
+      <button data-view="users" class="tab admin-only">Users</button>
+      <button data-view="sessions" class="tab admin-only">Sessions</button>
+      <button data-view="history" class="tab admin-only">History</button>
+      <button data-view="account" class="tab">Account</button>
+    </nav>
+    <div class="who"><span id="whoami"></span> <button id="logout" class="hidden">Log out</button></div>
   </header>
 
   <main>
     <section id="login-view" class="hidden">
       <form id="login-form" class="card narrow">
         <h2>Log in</h2>
-        <label>Admin password <input type="password" id="login-password" autocomplete="current-password" required></label>
+        <label>Username <input id="login-username" autocomplete="username" value="admin" required></label>
+        <label>Password <input type="password" id="login-password" autocomplete="current-password" required></label>
         <button type="submit" class="primary">Log in</button>
       </form>
     </section>
@@ -25,7 +33,7 @@
     <section id="dash-view" class="hidden">
       <div class="toolbar">
         <button id="refresh">Refresh</button>
-        <button id="show-create" class="primary">Create</button>
+        <button id="show-create" class="primary manage-only">Create</button>
         <span id="summary"></span>
       </div>
       <table>
@@ -35,7 +43,7 @@
         <tbody id="rows"></tbody>
       </table>
 
-      <form id="create-form" class="card hidden">
+      <form id="create-form" class="card hidden manage-only">
         <h2>Create container</h2>
         <div class="grid">
           <label>Name <input name="name" required maxlength="40" placeholder="dev-box"></label>
@@ -72,6 +80,52 @@
         </div>
       </form>
     </section>
+    <section id="users-view" class="hidden">
+      <table>
+        <thead><tr><th>User</th><th>Role</th><th>Actions</th></tr></thead>
+        <tbody id="user-rows"></tbody>
+      </table>
+      <form id="user-form" class="card">
+        <h2>Add user</h2>
+        <div class="grid">
+          <label>Username <input name="name" required maxlength="32" autocomplete="off"></label>
+          <label>Role <select name="role" class="role-select"></select></label>
+          <label>Password <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+        </div>
+        <p class="hint">admin: everything, plus users, sessions and history. operator: create, start, stop,
+          delete and open containers. viewer: list and open containers.</p>
+        <div class="toolbar"><button type="submit" class="primary">Add user</button></div>
+      </form>
+    </section>
+
+    <section id="sessions-view" class="hidden">
+      <div class="toolbar"><button id="refresh-sessions">Refresh</button></div>
+      <table>
+        <thead><tr><th>User</th><th>IP</th><th>Logged in</th><th>Last seen</th><th>Actions</th></tr></thead>
+        <tbody id="session-rows"></tbody>
+      </table>
+    </section>
+
+    <section id="history-view" class="hidden">
+      <div class="toolbar">
+        <label class="inline">User <select id="history-user"><option value="">All users</option></select></label>
+        <button id="refresh-history">Refresh</button>
+      </div>
+      <table>
+        <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>IP</th><th>Result</th></tr></thead>
+        <tbody id="history-rows"></tbody>
+      </table>
+    </section>
+
+    <section id="account-view" class="hidden">
+      <form id="password-form" class="card narrow">
+        <h2>Change password</h2>
+        <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
+        <label>New password <input name="new" type="password" minlength="8" required autocomplete="new-password"></label>
+        <button type="submit" class="primary">Change password</button>
+      </form>
+    </section>
+
     <p id="message" role="status"></p>
   </main>
 </body>

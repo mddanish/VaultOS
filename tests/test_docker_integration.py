@@ -278,14 +278,16 @@ class TestDockerIntegration(unittest.TestCase):
     def test_web_api(self):
         from fastapi.testclient import TestClient
         from web.app import create_app
-        from web.auth import PasswordStore, SessionManager
+        from web.auth import HistoryLog, SessionManager, UserStore
 
         with tempfile.TemporaryDirectory() as d:
-            passwords = PasswordStore(os.path.join(d, "web.json"), iterations=1000)
-            passwords.set_password("correct horse")
-            client = TestClient(create_app(DM, passwords, SessionManager()))
+            users = UserStore(os.path.join(d, "web.json"), iterations=1000)
+            users.set_password("admin", "correct horse")
+            history = HistoryLog(os.path.join(d, "history.jsonl"))
+            client = TestClient(create_app(DM, users, SessionManager(), history))
             h = {"X-VaultOS": "1"}
-            self.assertEqual(client.post("/api/login", json={"password": "correct horse"}, headers=h).status_code, 200)
+            login = {"username": "admin", "password": "correct horse"}
+            self.assertEqual(client.post("/api/login", json=login, headers=h).status_code, 200)
             r = client.post("/api/containers", json={"name": "test-web", "port": 4026}, headers=h)
             self.assertEqual(r.status_code, 201, r.text)
             cid = r.json()["id"]
@@ -296,6 +298,8 @@ class TestDockerIntegration(unittest.TestCase):
                 self.assertEqual(DM.client.containers.get(cid).status, "exited")
                 self.assertEqual(client.delete(f"/api/containers/{cid}", headers=h).status_code, 200)
                 self.assertNotIn(cid, {c.id for c in DM.list_containers()})
+                actions = [(e["action"], e["ok"]) for e in client.get("/api/history").json()]
+                self.assertEqual(actions, [("delete", True), ("stop", True), ("create", True), ("login", True)])
             finally:
                 try:
                     DM.delete_container(cid)
