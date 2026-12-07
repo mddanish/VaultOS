@@ -1,7 +1,7 @@
 import re
 
 # Keep in sync with pyproject.toml (checked by tests/test_version.py)
-VERSION = "1.18.0"
+VERSION = "1.19.0"
 
 # Supported webtop tags. Enterprise Linux ("el") tags are deprecated upstream
 # (linuxserver/docker-webtop, 07.05.26) and are no longer offered.

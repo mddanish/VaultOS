@@ -359,5 +359,94 @@ class TestStoreApi(unittest.TestCase):
         self.assertIn("socket missing", r.json()["error"])
 
 
+CUSTOM = "vaultos-custom-dev:amd64-ubuntu-kde"
+
+
+class ImageManager(FakeStoreManager):
+    """Images with real-looking IDs, as list_images returns them."""
+
+    def __init__(self, fail=()):
+        super().__init__(in_use=[LATEST])
+        self.down = {LATEST, KDE, CUSTOM}
+        self.remove_fail = set(fail)
+
+    def list_images(self):
+        return [{"id": "sha256:" + format(n, "x") * 64, "tags": [r], "size": 5, "created": "",
+                 "in_use": r in self.in_use} for n, r in enumerate(sorted(self.down), 10)]
+
+    def remove_image(self, image):
+        if image["tags"][0] in self.remove_fail:
+            raise RuntimeError(f"Failed to remove {image['tags'][0]}: conflict")
+        super().remove_image(image)
+
+
+class TestImagesApi(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.users = UserStore(os.path.join(self.tmp.name, "web.json"), iterations=1000)
+        self.users.set_password("admin", "correct horse")
+        self.users.add("vic", "correct horse", "viewer")
+        self.users.add("otto", "correct horse", "operator")
+        self.manager = ImageManager()
+        self.jobs = PullJobs(self.manager, autostart=False)
+        self.history = HistoryLog(os.path.join(self.tmp.name, "h.jsonl"))
+        self.app = create_app(self.manager, self.users, SessionManager(), self.history, jobs=self.jobs)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    client = TestStoreApi.client
+
+    def short(self, ref):
+        return next(i["id"].split(":")[-1][:12] for i in self.manager.list_images() if ref in i["tags"])
+
+    def test_remove_one(self):
+        r = self.client("otto").post("/api/images/remove", json={"id": self.short(CUSTOM)}, headers=H)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json(), {"removed": [CUSTOM]})
+        self.assertEqual(self.manager.removed, [CUSTOM])
+        self.assertIn(("remove image", CUSTOM, True), [(h["action"], h["target"], h["ok"]) for h in self.history.recent()])
+
+    def test_remove_refused(self):
+        client = self.client("otto")
+        r = client.post("/api/images/remove", json={"id": self.short(LATEST)}, headers=H)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("used by a container", r.json()["error"])
+        self.assertEqual(client.post("/api/images/remove", json={"id": "f" * 12}, headers=H).status_code, 404)
+        for bad in ("abc", "G" * 12, "a" * 64):
+            self.assertEqual(client.post("/api/images/remove", json={"id": bad}, headers=H).status_code, 400, bad)
+        self.jobs.add(KDE, "otto")
+        r = client.post("/api/images/remove", json={"id": self.short(KDE)}, headers=H)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("downloading", r.json()["error"])
+        self.assertEqual(self.manager.removed, [])
+
+    def test_prune(self):
+        self.jobs.add(KDE, "otto")      # Downloading: kept
+        r = self.client("otto").post("/api/images/prune", headers=H)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {"removed": [CUSTOM], "errors": []})
+        self.assertEqual(self.manager.removed, [CUSTOM])   # In use and downloading kept
+        entry = next(h for h in self.history.recent() if h["action"] == "remove unused images")
+        self.assertEqual((entry["user"], entry["target"], entry["ok"]), ("otto", "1 tag(s)", True))
+
+    def test_prune_partial_failure(self):
+        self.manager.remove_fail = {KDE}
+        r = self.client("admin").post("/api/images/prune", headers=H)
+        self.assertEqual(r.json()["removed"], [CUSTOM])
+        self.assertEqual(len(r.json()["errors"]), 1)
+        entry = next(h for h in self.history.recent() if h["action"] == "remove unused images")
+        self.assertFalse(entry["ok"])
+        self.assertIn("conflict", entry["detail"])
+
+    def test_permissions(self):
+        client = self.client("vic")
+        self.assertEqual(client.post("/api/images/prune", headers=H).status_code, 403)
+        self.assertEqual(client.post("/api/images/remove", json={"id": self.short(CUSTOM)}, headers=H).status_code, 403)
+        self.assertEqual(self.client("otto").post("/api/images/prune").status_code, 403)  # No CSRF header
+        self.assertEqual(TestClient(self.app).post("/api/images/prune", headers=H).status_code, 401)
+        self.assertEqual(self.manager.removed, [])
+
+
 if __name__ == "__main__":
     unittest.main()
