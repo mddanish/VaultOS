@@ -1,0 +1,63 @@
+name: Release
+
+# Creates a GitHub release when the version in pyproject.toml has no tag yet.
+# Each feature PR bumps the version, so merging it to main makes its release.
+# To release an older commit: Actions > Release > Run workflow, give version and target.
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g. 1.1.0). Empty = version in pyproject.toml"
+        required: false
+      target:
+        description: "Commit SHA or branch to tag. Empty = the commit this run is on"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine version and target
+        id: meta
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_TARGET: ${{ github.event.inputs.target }}
+        run: |
+          VERSION="${INPUT_VERSION:-$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' pyproject.toml | head -n1)}"
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Invalid version '$VERSION'" >&2
+            exit 1
+          fi
+          TARGET="${INPUT_TARGET:-$GITHUB_SHA}"
+          TARGET_SHA="$(git rev-parse --verify "$TARGET^{commit}")"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "target=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Tag v$VERSION already exists; nothing to release."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create release
+        if: steps.meta.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          TARGET: ${{ steps.meta.outputs.target }}
+        run: |
+          gh release create "$TAG" --target "$TARGET" --title "VaultOS $TAG" --generate-notes
