@@ -4,129 +4,392 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VaultOS Web</title>
+  <link rel="stylesheet" href="/static/vendor/bootstrap/bootstrap.min.css">
+  <link rel="stylesheet" href="/static/vendor/bootstrap-icons/bootstrap-icons.css">
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <header>
-    <h1>VaultOS <span id="version"></span></h1>
-    <nav id="nav" class="hidden">
-      <button data-view="containers" class="tab active">Containers</button>
-      <button data-view="users" class="tab admin-only">Users</button>
-      <button data-view="sessions" class="tab admin-only">Sessions</button>
-      <button data-view="history" class="tab admin-only">History</button>
-      <button data-view="account" class="tab">Account</button>
-    </nav>
-    <div class="who"><span id="whoami"></span> <button id="logout" class="hidden">Log out</button></div>
-  </header>
 
-  <main>
-    <section id="login-view" class="hidden">
-      <form id="login-form" class="card narrow">
-        <h2>Log in</h2>
-        <label>Username <input id="login-username" autocomplete="username" value="admin" required></label>
-        <label>Password <input type="password" id="login-password" autocomplete="current-password" required></label>
-        <button type="submit" class="primary">Log in</button>
+  <!-- Login -->
+  <div id="login-view" class="login-wrapper d-none">
+    <div class="login-glow login-glow-1"></div>
+    <div class="login-glow login-glow-2"></div>
+    <div class="login-card">
+      <div class="login-brand"><i class="bi bi-safe2-fill"></i><span>VaultOS</span></div>
+      <p class="login-subtitle">Sign in to manage your desktops</p>
+      <form id="login-form" novalidate>
+        <label for="login-username" class="form-label">Username</label>
+        <div class="icon-input mb-3">
+          <i class="bi bi-person"></i>
+          <input id="login-username" class="form-control" autocomplete="username" value="admin" required>
+        </div>
+        <label for="login-password" class="form-label">Password</label>
+        <div class="icon-input mb-4">
+          <i class="bi bi-shield-lock"></i>
+          <input type="password" id="login-password" class="form-control" autocomplete="current-password" required>
+          <button type="button" class="icon-input-btn" id="toggle-password" aria-label="Show password">
+            <i class="bi bi-eye"></i>
+          </button>
+        </div>
+        <div id="login-error" class="alert alert-danger py-2 d-none" role="alert"></div>
+        <button type="submit" class="btn btn-brand w-100 btn-lg">
+          <span>Sign in</span> <i class="bi bi-arrow-right"></i>
+        </button>
       </form>
-    </section>
+      <p class="login-footer"><span id="login-version"></span></p>
+    </div>
+  </div>
 
-    <section id="dash-view" class="hidden">
-      <div class="toolbar">
-        <button id="refresh">Refresh</button>
-        <button id="show-create" class="primary manage-only">Create</button>
-        <span id="summary"></span>
+  <!-- App -->
+  <div id="app-view" class="d-none">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand"><i class="bi bi-safe2-fill"></i><span>VaultOS</span></div>
+      <nav class="sidebar-nav">
+        <div class="sidebar-title">Menu</div>
+        <a href="#containers" class="sidebar-link" data-view="containers"><i class="bi bi-display"></i><span>Containers</span></a>
+        <div class="admin-only">
+          <div class="sidebar-title">Admin</div>
+          <a href="#users" class="sidebar-link" data-view="users"><i class="bi bi-people"></i><span>Users</span></a>
+          <a href="#sessions" class="sidebar-link" data-view="sessions"><i class="bi bi-broadcast"></i><span>Sessions</span></a>
+          <a href="#history" class="sidebar-link" data-view="history"><i class="bi bi-clock-history"></i><span>History</span></a>
+        </div>
+        <div class="sidebar-title">Settings</div>
+        <a href="#account" class="sidebar-link" data-view="account"><i class="bi bi-person-gear"></i><span>Account</span></a>
+      </nav>
+      <div class="sidebar-profile">
+        <div class="avatar" id="profile-avatar"></div>
+        <div class="sidebar-profile-info">
+          <div class="sidebar-profile-name" id="profile-name"></div>
+          <div class="sidebar-profile-role" id="profile-role"></div>
+        </div>
+        <button class="sidebar-logout" id="logout" title="Log out" aria-label="Log out"><i class="bi bi-box-arrow-right"></i></button>
       </div>
-      <table>
-        <thead>
-          <tr><th>ID</th><th>Name</th><th>Status</th><th>OS</th><th>Desktop</th><th>Port</th><th>Expires</th><th>Actions</th></tr>
-        </thead>
-        <tbody id="rows"></tbody>
-      </table>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
-      <form id="create-form" class="card hidden manage-only">
-        <h2>Create container</h2>
-        <div class="grid">
-          <label>Name <input name="name" required maxlength="40" placeholder="dev-box"></label>
-          <label>Port <input name="port" type="number" min="1" max="65535" required placeholder="3001"></label>
-          <label>Mode
-            <select name="type">
-              <option value="default">Default (Alpine XFCE)</option>
-              <option value="persistent">Persistent</option>
-              <option value="ephemeral">Ephemeral</option>
-            </select>
-          </label>
-          <label>Network
-            <select name="network">
-              <option value="bridge">Bridge (port mapped)</option>
-              <option value="host">Host (uses port, port+1)</option>
-            </select>
-          </label>
-          <label class="needs-os">OS <select name="os"></select></label>
-          <label class="needs-os">Desktop <select name="desktop"></select></label>
-          <label class="needs-os wide">Custom image (optional, replaces OS and Desktop)
-            <input name="image" placeholder="lscr.io/linuxserver/webtop:ubuntu-kde"></label>
-          <label class="needs-timer">Timer <input name="timer" placeholder="30m, 2h, 1d"></label>
-          <label class="needs-volume wide">Volume path (host) <input name="volume" placeholder="/data/config"></label>
-          <label>CPU cores <input name="cpus" type="number" step="0.5" min="0.5" value="2"></label>
-          <label>Memory (GB) <input name="memory_gb" type="number" step="0.5" min="0.5" value="1"></label>
-          <label>Desktop login user <input name="web_user" placeholder="abc" autocomplete="off"></label>
-          <label>Desktop login password <input name="web_password" type="password" autocomplete="new-password"></label>
-          <label class="check"><input name="harden" type="checkbox"> Harden desktop</label>
-          <label class="check"><input name="gpu" type="checkbox"> GPU acceleration (/dev/dri)</label>
+    <div class="main">
+      <header class="topbar">
+        <button class="btn-square d-lg-none" id="sidebar-toggle" aria-label="Menu"><i class="bi bi-list"></i></button>
+        <div class="topbar-title">
+          <h1 id="page-title">Containers</h1>
+          <p id="page-subtitle" class="text-muted-green mb-0"></p>
         </div>
-        <div class="toolbar">
-          <button type="submit" class="primary">Create</button>
-          <button type="button" id="cancel-create">Cancel</button>
+        <div class="topbar-actions">
+          <button class="btn btn-brand manage-only view-action" data-for="containers" id="show-create">
+            <i class="bi bi-plus-lg"></i> <span>Create</span>
+          </button>
+          <button class="btn-square" id="refresh" title="Refresh" aria-label="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+          <div class="dropdown">
+            <button class="topbar-user dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+              <span class="avatar avatar-sm" id="topbar-avatar"></span>
+              <span class="d-none d-md-inline" id="topbar-name"></span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><span class="dropdown-item-text small text-muted-green" id="topbar-version"></span></li>
+              <li><a class="dropdown-item" href="#account"><i class="bi bi-person-gear"></i> Account</a></li>
+              <li><hr class="dropdown-divider"></li>
+              <li><button class="dropdown-item text-danger" id="logout-menu"><i class="bi bi-box-arrow-right"></i> Log out</button></li>
+            </ul>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Containers -->
+        <section id="containers-view" class="view d-none">
+          <div class="row g-3 mb-4">
+            <div class="col-6 col-xl-3">
+              <div class="stat-card stat-card-dark">
+                <div class="stat-label">Containers</div>
+                <div class="stat-value" id="stat-total">0</div>
+                <i class="bi bi-hdd-stack stat-icon"></i>
+              </div>
+            </div>
+            <div class="col-6 col-xl-3">
+              <div class="stat-card">
+                <div class="stat-label">Running</div>
+                <div class="stat-value text-success" id="stat-running">0</div>
+                <i class="bi bi-play-circle stat-icon"></i>
+              </div>
+            </div>
+            <div class="col-6 col-xl-3">
+              <div class="stat-card">
+                <div class="stat-label">Stopped</div>
+                <div class="stat-value" id="stat-stopped">0</div>
+                <i class="bi bi-stop-circle stat-icon"></i>
+              </div>
+            </div>
+            <div class="col-6 col-xl-3">
+              <div class="stat-card">
+                <div class="stat-label">Expiring</div>
+                <div class="stat-value text-warning-strong" id="stat-expiring">0</div>
+                <i class="bi bi-hourglass-split stat-icon"></i>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-panel">
+            <div class="panel-toolbar">
+              <div class="icon-input search">
+                <i class="bi bi-search"></i>
+                <input type="search" id="container-search" class="form-control" placeholder="Search by name, ID, OS or port">
+              </div>
+              <div class="btn-group" role="group" aria-label="Status filter" id="status-filter">
+                <button class="btn btn-outline-brand active" data-status="">All</button>
+                <button class="btn btn-outline-brand" data-status="running">Running</button>
+                <button class="btn btn-outline-brand" data-status="stopped">Stopped</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-panel align-middle mb-0">
+                <thead>
+                  <tr><th>Container</th><th>Status</th><th>OS / Desktop</th><th>Port</th><th>Expires</th><th class="text-end">Actions</th></tr>
+                </thead>
+                <tbody id="rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Users -->
+        <section id="users-view" class="view d-none">
+          <div class="row g-4">
+            <div class="col-xl-8">
+              <div class="card-panel">
+                <div class="panel-header"><h2>Users</h2></div>
+                <div class="table-responsive">
+                  <table class="table table-panel align-middle mb-0">
+                    <thead><tr><th>User</th><th>Role</th><th class="text-end">Actions</th></tr></thead>
+                    <tbody id="user-rows"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+            <div class="col-xl-4">
+              <form id="user-form" class="card-panel p-4">
+                <h2 class="mb-3">Add user</h2>
+                <label class="form-label">Username</label>
+                <input name="name" class="form-control mb-3" required maxlength="32" autocomplete="off">
+                <label class="form-label">Role</label>
+                <select name="role" class="form-select role-select mb-3"></select>
+                <label class="form-label">Password</label>
+                <input name="password" type="password" class="form-control mb-3" minlength="8" required autocomplete="new-password">
+                <ul class="role-help">
+                  <li><span class="role-badge role-admin">admin</span> everything, plus users, sessions and history</li>
+                  <li><span class="role-badge role-operator">operator</span> create, start, stop, delete and open</li>
+                  <li><span class="role-badge role-viewer">viewer</span> list and open containers</li>
+                </ul>
+                <button type="submit" class="btn btn-brand w-100"><i class="bi bi-person-plus"></i> Add user</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- Sessions -->
+        <section id="sessions-view" class="view d-none">
+          <div class="card-panel">
+            <div class="table-responsive">
+              <table class="table table-panel align-middle mb-0">
+                <thead><tr><th>User</th><th>IP</th><th>Logged in</th><th>Last seen</th><th class="text-end">Actions</th></tr></thead>
+                <tbody id="session-rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- History -->
+        <section id="history-view" class="view d-none">
+          <div class="card-panel">
+            <div class="panel-toolbar">
+              <div class="d-flex align-items-center gap-2">
+                <label for="history-user" class="form-label mb-0">User</label>
+                <select id="history-user" class="form-select"><option value="">All users</option></select>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-panel align-middle mb-0">
+                <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>IP</th><th>Result</th></tr></thead>
+                <tbody id="history-rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Account -->
+        <section id="account-view" class="view d-none">
+          <div class="row">
+            <div class="col-lg-6 col-xl-5">
+              <form id="password-form" class="card-panel p-4">
+                <h2 class="mb-1">Change password</h2>
+                <p class="text-muted-green mb-4">Other sessions of your account stay logged in.</p>
+                <label class="form-label">Current password</label>
+                <input name="current" type="password" class="form-control mb-3" required autocomplete="current-password">
+                <label class="form-label">New password</label>
+                <input name="new" type="password" class="form-control mb-1" minlength="8" required autocomplete="new-password">
+                <div class="form-text mb-4">At least 8 characters.</div>
+                <button type="submit" class="btn btn-brand"><i class="bi bi-key"></i> Change password</button>
+              </form>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Create container -->
+  <div class="modal fade" id="create-modal" tabindex="-1" aria-labelledby="create-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <form id="create-form" class="modal-content" novalidate>
+        <div class="modal-header">
+          <h2 class="modal-title" id="create-title"><i class="bi bi-plus-square"></i> Create container</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="form-section">Basics</div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Name</label>
+              <input name="name" class="form-control" required maxlength="40" placeholder="dev-box">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Port</label>
+              <input name="port" type="number" class="form-control" min="1" max="65535" required placeholder="3001">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Mode</label>
+              <div class="mode-picker" role="radiogroup">
+                <input type="radio" class="btn-check" name="type" id="mode-default" value="default" checked>
+                <label class="mode-option" for="mode-default"><i class="bi bi-lightning-charge"></i><b>Default</b><span>Quick Alpine XFCE desktop</span></label>
+                <input type="radio" class="btn-check" name="type" id="mode-persistent" value="persistent">
+                <label class="mode-option" for="mode-persistent"><i class="bi bi-hdd"></i><b>Persistent</b><span>Keeps data in a host folder</span></label>
+                <input type="radio" class="btn-check" name="type" id="mode-ephemeral" value="ephemeral">
+                <label class="mode-option" for="mode-ephemeral"><i class="bi bi-hourglass-split"></i><b>Ephemeral</b><span>Deleted after a timer</span></label>
+              </div>
+            </div>
+            <div class="col-md-6 needs-timer">
+              <label class="form-label">Timer</label>
+              <input name="timer" class="form-control" placeholder="30m, 2h, 1d">
+            </div>
+            <div class="col-12 needs-volume">
+              <label class="form-label">Host folder</label>
+              <input name="volume" class="form-control" placeholder="/home/me/vault-data">
+            </div>
+          </div>
+
+          <div class="needs-os">
+            <div class="form-section">Desktop</div>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label">OS</label>
+                <select name="os" class="form-select"></select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Desktop</label>
+                <select name="desktop" class="form-select"></select>
+              </div>
+              <div class="col-12">
+                <label class="form-label">Custom image <span class="text-muted-green">(optional, replaces OS and desktop)</span></label>
+                <input name="image" class="form-control" placeholder="lscr.io/linuxserver/webtop:ubuntu-kde">
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">Resources and network</div>
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label">CPU cores</label>
+              <input name="cpus" type="number" class="form-control" step="0.5" min="0.5" value="2">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Memory (GB)</label>
+              <input name="memory_gb" type="number" class="form-control" step="0.5" min="0.5" value="1">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Network</label>
+              <select name="network" class="form-select">
+                <option value="bridge">Bridge (port mapped)</option>
+                <option value="host">Host (port and port + 1)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-section">Access and security</div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Desktop login user</label>
+              <input name="web_user" class="form-control" placeholder="abc" autocomplete="off">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Desktop login password</label>
+              <input name="web_password" type="password" class="form-control" autocomplete="new-password" placeholder="Empty: no login">
+            </div>
+            <div class="col-md-6">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" name="harden" id="create-harden">
+                <label class="form-check-label" for="create-harden">Harden desktop <span class="text-muted-green d-block small">No sudo, terminals or file transfers</span></label>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" name="gpu" id="create-gpu">
+                <label class="form-check-label" for="create-gpu">GPU acceleration <span class="text-muted-green d-block small">Passes /dev/dri (Linux, Intel/AMD)</span></label>
+              </div>
+            </div>
+          </div>
+          <div id="create-error" class="alert alert-danger mt-4 mb-0 d-none" role="alert"></div>
+          <div id="create-progress" class="alert alert-brand mt-4 mb-0 d-none" role="status">
+            <span class="spinner-border spinner-border-sm"></span>
+            Creating... The first use of a desktop downloads its image, which can take several minutes.
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-brand"><i class="bi bi-rocket-takeoff"></i> Create</button>
         </div>
       </form>
-    </section>
-    <section id="users-view" class="hidden">
-      <table>
-        <thead><tr><th>User</th><th>Role</th><th>Actions</th></tr></thead>
-        <tbody id="user-rows"></tbody>
-      </table>
-      <form id="user-form" class="card">
-        <h2>Add user</h2>
-        <div class="grid">
-          <label>Username <input name="name" required maxlength="32" autocomplete="off"></label>
-          <label>Role <select name="role" class="role-select"></select></label>
-          <label>Password <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+    </div>
+  </div>
+
+  <!-- Confirm -->
+  <div class="modal fade" id="confirm-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-body text-center p-4">
+          <div class="confirm-icon"><i class="bi bi-exclamation-triangle"></i></div>
+          <h2 class="h5 mb-2" id="confirm-title"></h2>
+          <p class="text-muted-green mb-4" id="confirm-text"></p>
+          <div class="d-flex gap-2 justify-content-center">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-danger" id="confirm-ok"></button>
+          </div>
         </div>
-        <p class="hint">admin: everything, plus users, sessions and history. operator: create, start, stop,
-          delete and open containers. viewer: list and open containers.</p>
-        <div class="toolbar"><button type="submit" class="primary">Add user</button></div>
-      </form>
-    </section>
-
-    <section id="sessions-view" class="hidden">
-      <div class="toolbar"><button id="refresh-sessions">Refresh</button></div>
-      <table>
-        <thead><tr><th>User</th><th>IP</th><th>Logged in</th><th>Last seen</th><th>Actions</th></tr></thead>
-        <tbody id="session-rows"></tbody>
-      </table>
-    </section>
-
-    <section id="history-view" class="hidden">
-      <div class="toolbar">
-        <label class="inline">User <select id="history-user"><option value="">All users</option></select></label>
-        <button id="refresh-history">Refresh</button>
       </div>
-      <table>
-        <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>IP</th><th>Result</th></tr></thead>
-        <tbody id="history-rows"></tbody>
-      </table>
-    </section>
+    </div>
+  </div>
 
-    <section id="account-view" class="hidden">
-      <form id="password-form" class="card narrow">
-        <h2>Change password</h2>
-        <label>Current password <input name="current" type="password" required autocomplete="current-password"></label>
-        <label>New password <input name="new" type="password" minlength="8" required autocomplete="new-password"></label>
-        <button type="submit" class="primary">Change password</button>
+  <!-- Reset password -->
+  <div class="modal fade" id="reset-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="reset-form" class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title" id="reset-title"></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <label class="form-label">New password</label>
+          <input name="password" type="password" class="form-control" minlength="8" required autocomplete="new-password">
+          <div class="form-text">At least 8 characters. The user's sessions end.</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-brand">Set password</button>
+        </div>
       </form>
-    </section>
+    </div>
+  </div>
 
-    <p id="message" role="status"></p>
-  </main>
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts"></div>
 </body>
 </html>

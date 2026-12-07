@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from config import NETWORK_MODES, OS_DESKTOP_MAP, VERSION, get_desktop_label
-from docker_manager import display_name, get_host_port, get_network_mode, get_os_desktop
+from docker_manager import display_name, get_host_port, get_network_mode, get_os_desktop, has_gpu, is_hardened
 from web.auth import DEFAULT_ADMIN, ROLES, can
 
 STATIC = Path(__file__).parent / "static"
@@ -28,7 +28,10 @@ CSRF_HEADER = "x-vaultos"
 MODES = ("default", "persistent", "ephemeral")
 
 SECURITY_HEADERS = {
-    "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    # img-src data: is for Bootstrap's built-in SVG icons (close button, select arrow, switches)
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    ),
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
@@ -83,12 +86,15 @@ def container_row(manager, c, now):
         "id": c.id,
         "short_id": c.short_id,
         "name": display_name(c),
+        "base_name": c.name,
         "status": c.status,
         "os": os_name,
         "desktop": desktop,
         "port": int(port) if str(port).isdigit() else None,
         "network": get_network_mode(c),
         "expires_in": None if expiry is None else max(0, int(expiry - now)),
+        "hardened": is_hardened(c),
+        "gpu": has_gpu(c),
     }
 
 

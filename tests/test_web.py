@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -251,6 +252,17 @@ class TestAuthApi(WebCase):
         self.assertEqual(r.headers["x-frame-options"], "DENY")
         self.assertEqual(self.client.get("/static/app.js").status_code, 200)
 
+    def test_static_assets(self):
+        # The page loads only local files (the CSP allows no other origin)
+        page = self.client.get("/").text
+        for path in re.findall(r'(?:href|src)="(/static/[^"]+)"', page):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+        self.assertNotIn("http://", page.replace("http://www.w3.org", ""))
+        self.assertNotIn("https://", page)
+        css = self.client.get("/static/vendor/bootstrap-icons/bootstrap-icons.css").text
+        for font in re.findall(r'url\("\./(fonts/[^"?]+)', css):
+            self.assertEqual(self.client.get(f"/static/vendor/bootstrap-icons/{font}").status_code, 200, font)
+
     def test_requires_login(self):
         self.assertFalse(self.client.get("/api/session").json()["authenticated"])
         for path in ["/api/containers", "/api/options", "/api/users", "/api/sessions", "/api/history"]:
@@ -380,8 +392,15 @@ class TestContainerApi(WebCase):
         self.assertEqual(rows[0], {
             "id": "aaa111", "short_id": "aaa111", "name": "vaultos-aaa111", "status": "running",
             "os": "ubuntu", "desktop": "kde", "port": 4001, "network": "bridge", "expires_in": 100,
+            "hardened": False, "gpu": False, "base_name": "vaultos-aaa111",
         })
         self.assertIsNone(rows[1]["expires_in"])
+
+    def test_list_flags(self):
+        self.manager.containers = [fake_container("ccc333", labels={"vaultos.hardened": "true", "vaultos.gpu": "true"})]
+        row = self.client.get("/api/containers").json()[0]
+        self.assertTrue(row["hardened"])
+        self.assertTrue(row["gpu"])
 
     def test_options(self):
         opts = self.client.get("/api/options").json()

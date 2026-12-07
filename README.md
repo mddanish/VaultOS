@@ -181,7 +181,10 @@ Manage containers from a browser instead of the terminal (see *TUI and Web* abov
 ```bash
 python main.py web            # or: vaultos web
 ```
+![VaultOS Web](https://raw.githubusercontent.com/mddanish/VaultOS/main/screenshots/Web.png)
+
 *   The first run creates the user `admin` and asks for its password (min 8 characters). Then open `http://127.0.0.1:8080/` and log in.
+*   The page works offline: Bootstrap and its icons ship with VaultOS (see `web/static/vendor/LICENSES.md`).
 *   Options: `--host` (default `127.0.0.1`, this computer only) and `--port` (default `8080`).
 *   **Roles**:
     *   `admin`: everything below, plus the *Users*, *Sessions* and *History* tabs.

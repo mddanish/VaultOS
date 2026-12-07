@@ -8,6 +8,10 @@ vaultos web                  # or: python main.py web
 
 The first run creates the user `admin` and asks for its password (min 8 characters). Then open `http://127.0.0.1:8080/` and log in.
 
+![VaultOS Web](https://raw.githubusercontent.com/mddanish/VaultOS/main/screenshots/Web.png)
+
+The page loads no files from the internet, so it also works without internet access. On small screens the menu opens with the button at the top left.
+
 ## Options
 
 | Option | Default | Meaning |
@@ -25,8 +29,9 @@ The first run creates the user `admin` and asks for its password (min 8 characte
 
 ## Tabs
 
-* **Containers**: the container list: ID, name, status, OS, desktop, port and time left. It refreshes every 10 seconds; expired containers are deleted during the refresh. Buttons: *Open*, *Start*, *Stop*, *Delete* (by role).
-* **Create** (operator, admin): mode, OS and desktop or custom image, network, timer or folder, CPU cores, memory, desktop login, harden and GPU. See [Desktop Options](Desktop-Options).
+* **Containers**: counts (total, running, stopped, expiring within an hour) and the container list: name, ID, status, OS, desktop, port and time left, with `hardened` and `gpu` tags. Search by name, ID, OS or port, and filter by status. The time left counts down every second; the list refreshes every 10 seconds, and expired containers are deleted during the refresh. Buttons: *Open*, *Start*, *Stop*, *Delete* (by role). *Delete* asks for confirmation.
+* **Create** button (operator, admin): opens the create form.
+* **Create form**: mode, OS and desktop or custom image, network, timer or folder, CPU cores, memory, desktop login, harden and GPU. Errors show in the form. See [Desktop Options](Desktop-Options).
 * **Users** (admin): add users, change roles, reset passwords, remove users. The last admin cannot be removed or demoted. Nobody can remove their own account. A role change takes effect at once. Changing a user's role or password, or removing the user, ends that user's sessions.
 * **Sessions** (admin): who is logged in, from which IP, since when, and last activity. *End session* logs a user out.
 * **History** (admin): logins (also failed ones), logouts, desktop opens and every action, with time, user, target, IP and result. Filter by user. Passwords are never logged.
