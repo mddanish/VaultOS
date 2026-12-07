@@ -319,6 +319,7 @@ function renderContainers() {
           await loadContainers();
         })));
       }
+      actions.appendChild(iconButton("clock-history", "Change expiry", "icon-expiry", () => showExpiry(c)));
       actions.appendChild(iconButton("trash3", "Delete", "icon-danger", async (e) => {
         const button = e.currentTarget;
         if (!await confirmDialog(`Delete ${c.base_name || c.name}?`, "The container is removed. This cannot be undone.", "Delete")) return;
@@ -333,6 +334,30 @@ function renderContainers() {
 
     tr.append(name, status, os, port, expires, actionsTd);
     body.appendChild(tr);
+  }
+}
+
+let expiryContainer = null;
+
+function showExpiry(c) {
+  expiryContainer = c;
+  const r = remaining(c);
+  $("#expiry-title").textContent = `Expiry for ${c.base_name || c.name}`;
+  $("#expiry-current").textContent = r === null ? "Never" : formatRemaining(r);
+  $("#expiry-form").reset();
+  bootstrap.Modal.getOrCreateInstance($("#expiry-modal")).show();
+}
+
+async function saveExpiry(body) {
+  const c = expiryContainer;
+  const name = c.base_name || c.name;
+  try {
+    const r = await api("POST", `/api/containers/${c.id}/expiry`, body);
+    bootstrap.Modal.getInstance($("#expiry-modal")).hide();
+    toast(r.expires_in === null ? `${name} never expires.` : `${name} expires in ${formatRemaining(r.expires_in)}.`);
+    await loadContainers();
+  } catch (err) {
+    fail(err);
   }
 }
 
@@ -869,6 +894,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       fail(err);
     }
   });
+  $("#expiry-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    saveExpiry({ timer: new FormData(e.target).get("timer") });
+  });
+  $("#expiry-never").addEventListener("click", () => saveExpiry({ never: true }));
   $("#reset-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const password = new FormData(e.target).get("password");

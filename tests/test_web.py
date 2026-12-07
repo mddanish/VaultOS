@@ -5,6 +5,7 @@ import re
 import stat
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from types import SimpleNamespace
@@ -38,6 +39,7 @@ class FakeManager:
         self.containers = [fake_container("aaa111"), fake_container("bbb222", status="exited", port="4002")]
         self.calls = []
         self.fail_create = None
+        self.fail_expiry = None
 
     def list_containers(self):
         return list(self.containers)
@@ -63,6 +65,12 @@ class FakeManager:
 
     def delete_container(self, cid):
         self.calls.append(("delete", cid))
+
+    def set_expiry(self, cid, seconds):
+        self.calls.append(("expiry", cid, seconds))
+        if self.fail_expiry:
+            raise self.fail_expiry
+        return None if seconds is None else time.time() + seconds
 
 
 class Clock:
@@ -648,6 +656,48 @@ class TestCli(unittest.TestCase):
         run.assert_called_once_with(["--port", "9001"])
         self.assertEqual(exit_.exception.code, 0)
         tui.assert_not_called()
+
+
+class TestExpiry(WebCase):
+    def post(self, client, cid, body, headers=H):
+        return client.post(f"/api/containers/{cid}/expiry", json=body, headers=headers)
+
+    def test_set_and_never(self):
+        client = self.as_user("olive")
+        r = self.post(client, "aaa111", {"timer": " 2h "})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn(r.json()["expires_in"], (7199, 7200))
+        self.assertEqual(self.manager.calls[-1], ("expiry", "aaa111", 7200))
+        r = self.post(client, "bbb222", {"never": True, "timer": "junk"})
+        self.assertEqual(r.json(), {"expires_in": None})
+        self.assertEqual(self.manager.calls[-1], ("expiry", "bbb222", None))
+        self.assertEqual(self.actions()[-2:], [("olive", "change expiry", "aaa111: 2h", True),
+                                               ("olive", "change expiry", "bbb222: never", True)])
+
+    def test_bad_timer(self):
+        client = self.as_user("olive")
+        for body in ({"timer": "soon"}, {"timer": "0m"}, {}, {"timer": "1" * 30}):
+            r = self.post(client, "aaa111", body)
+            self.assertEqual(r.status_code, 400, body)
+            self.assertIn("error", r.json())
+        self.assertNotIn("expiry", [c[0] for c in self.manager.calls])
+
+    def test_permissions_and_csrf(self):
+        self.assertEqual(self.post(TestClient(self.app), "aaa111", {"timer": "1h"}).status_code, 401)
+        self.assertEqual(self.post(self.as_user("vic"), "aaa111", {"timer": "1h"}).status_code, 403)
+        self.assertEqual(self.post(self.as_user("olive"), "aaa111", {"timer": "1h"}, headers={}).status_code, 403)
+        self.assertNotIn("expiry", [c[0] for c in self.manager.calls])
+
+    def test_unknown_container(self):
+        r = self.post(self.as_user("admin"), "zzz999", {"timer": "1h"})
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(self.actions()[-1][1:], ("change expiry", "zzz999: 1h", False))
+
+    def test_save_error(self):
+        self.manager.fail_expiry = PermissionError("read-only")
+        r = self.post(self.as_user("admin"), "aaa111", {"timer": "1h"})
+        self.assertEqual(r.status_code, 500)
+        self.assertIn("Could not save expiry", r.json()["error"])
 
 
 if __name__ == "__main__":

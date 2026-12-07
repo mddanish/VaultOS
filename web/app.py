@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from config import NETWORK_MODES, OS_DESKTOP_MAP, VERSION, get_desktop_label
+from config import NETWORK_MODES, OS_DESKTOP_MAP, VERSION, get_desktop_label, parse_timer_seconds
 from docker_manager import display_name, get_host_port, get_network_mode, get_os_desktop, has_gpu, is_hardened
 from web.auth import DEFAULT_ADMIN, ROLES, can
 from web.store import PullJobs
@@ -67,6 +67,11 @@ class StorePullBody(BaseModel):
 
 class StoreImageBody(BaseModel):
     image: str = Field(max_length=255)
+
+
+class ExpiryBody(BaseModel):
+    timer: Optional[str] = Field(default=None, max_length=20)  # e.g. 30m, 2h, 1d
+    never: bool = False
 
 
 class StoreCheckBody(BaseModel):
@@ -381,6 +386,25 @@ def create_app(manager, users, sessions, history, clock=time.time, jobs=None):
         container_action("stop", manager.stop_container))
     app.delete("/api/containers/{container_id}", dependencies=[Depends(require_csrf)])(
         container_action("delete", manager.delete_container))
+
+    @app.post("/api/containers/{container_id}/expiry", dependencies=[Depends(require_csrf)])
+    def change_expiry(container_id: str, body: ExpiryBody, request: Request, user: str = Depends(allowed("manage"))):
+        """Sets the time left from now, or removes the expiry (same as the TUI's Expiry)."""
+        if not body.never:
+            try:
+                seconds = parse_timer_seconds(body.timer or "")
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+        target = f"{container_id[:12]}: {'never' if body.never else body.timer.strip()}"
+
+        def work():
+            c = vaultos_container(container_id)
+            try:
+                return run(manager.set_expiry, c.id, None if body.never else seconds)
+            except OSError as e:
+                raise HTTPException(500, f"Could not save expiry: {e}")
+        expiry = logged(request, user, "change expiry", target, work)
+        return {"expires_in": None if expiry is None else max(0, int(expiry - clock()))}
 
     @app.post("/api/containers/{container_id}/open", dependencies=[Depends(require_csrf)])
     def open_desktop(container_id: str, request: Request, user: str = Depends(allowed("open"))):

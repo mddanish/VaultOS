@@ -18,7 +18,7 @@ Both interfaces manage the same containers. Use the TUI for full control on the 
 | Create: desktop login, harden, GPU | Yes | Yes |
 | Create: custom username, home folder mapping | Yes | No |
 | Templates | Yes | No |
-| Change expiry / never expire | Yes | No |
+| Change expiry / never expire | Yes | Yes (operator, admin) |
 | Container logs | Yes | No |
 | Shell (user or root) | Yes | No |
 | App Store: downloaded / available / updates, download, update, remove | Yes | Yes (operator, admin change images) |
@@ -31,5 +31,5 @@ Both interfaces manage the same containers. Use the TUI for full control on the 
 Notes:
 
 * Both interfaces create containers through the same code (`docker_manager.py`), so the same input is accepted or refused in both.
-* An expiry changed in the TUI is also used by the web (it is stored in `~/.vaultos/expiry.json`).
+* An expiry changed in the TUI or the web is used by both (it is stored in `~/.vaultos/expiry.json`).
 * Use the TUI (or `docker` commands) for the features that the web does not have.
