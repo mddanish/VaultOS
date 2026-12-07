@@ -11,7 +11,7 @@ Built with Python and [Textual](https://textual.textualize.io/).
 
 ## 🏗️ Features
 
-*   **Dashboards**: Real-time overview of active containers with connection status and live CPU / memory usage.
+*   **Dashboards**: Real-time overview of active containers with connection status and live CPU / memory usage, plus Docker host details and the downloaded VaultOS images.
 *   **Desktop Login**: Optional username and password for the web desktop (webtop HTTP basic auth).
 *   **Resource Limits**: Choose CPU cores and memory per container.
 *   **Templates**: Save wizard settings as named presets and reuse them.
@@ -127,6 +127,7 @@ Both interfaces manage the same containers and can run at the same time.
 | Create (mode, OS/desktop, custom image, network, CPU, memory, login, harden, GPU) | ✅ | ✅ |
 | Custom username and home folder (Advanced) | ✅ | ❌ |
 | Live CPU / memory | ✅ | ❌ |
+| Docker status and downloaded VaultOS images | ✅ | ✅ |
 | Templates, change expiry, logs, shell, image manager | ✅ | ❌ |
 | Users, roles, sessions, history | ❌ | ✅ |
 
@@ -138,6 +139,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
 
 ### The Dashboard
 *   **Navigation**: Use arrow keys to select containers.
+*   **Status bar**: Docker version, host OS, CPUs and memory, container counts, and the number and size of downloaded VaultOS images.
 *   **Buttons**: Create, Start, Stop, Open, Logs, Shell, Expiry, Delete, Refresh. Start and Stop have no key.
 *   **Keybindings**:
     *   `c`: Create New Container
@@ -193,6 +195,7 @@ python main.py web            # or: vaultos web
 *   **Users** tab (admin): add users, change roles, reset passwords, remove users. The last admin cannot be removed or demoted, and nobody can remove their own account. A changed role takes effect at once; changing a user's role or password, or removing them, ends their sessions.
 *   **Sessions** tab (admin): who is logged in, from which IP, since when and last activity. *End session* logs a user out.
 *   **History** tab (admin): logins (including failed ones), logouts, desktop opens and every action, with time, user, target, IP and result. Filter by user. Passwords are never logged. The history is kept in `~/.vaultos/web_history.jsonl`.
+*   **Docker** tab (every role): Docker engine and API version, host OS, CPUs and memory, and the downloaded VaultOS images with size, date and whether a container uses them.
 *   **Account** tab: every user can change their own password.
 *   Users can also be managed from the command line (each option runs and exits):
     ```bash

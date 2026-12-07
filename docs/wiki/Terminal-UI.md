@@ -10,6 +10,7 @@ The table lists every container VaultOS created: ID, name, status, OS, desktop, 
 * CPU and memory are sampled every 5 seconds.
 * Names show `(hardened)` and `(gpu)` when those options are on.
 * Use the arrow keys to select a container.
+* The status bar shows the Docker version, host OS, CPUs and memory, container counts, and the number and size of downloaded VaultOS images (updated every 30 seconds and when the image manager closes).
 
 ## Keys and buttons
 

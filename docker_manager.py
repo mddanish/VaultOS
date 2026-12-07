@@ -610,6 +610,31 @@ class DockerManager:
             callback(f"Download failed: {e}")
             raise
 
+    def get_docker_status(self):
+        """
+        Docker host and engine details plus a summary of the downloaded VaultOS images:
+        {connected, engine_version, api_version, os, kernel, arch, cpus, memory,
+         root_dir, images: {count, size, in_use}}.
+        """
+        info = self.client.info()
+        images = self.list_images()
+        return {
+            "connected": True,
+            "engine_version": info.get("ServerVersion") or self.engine_version,
+            "api_version": self.api_version,
+            "os": info.get("OperatingSystem", ""),
+            "kernel": info.get("KernelVersion", ""),
+            "arch": info.get("Architecture", ""),
+            "cpus": info.get("NCPU", 0),
+            "memory": info.get("MemTotal", 0),
+            "root_dir": info.get("DockerRootDir", ""),
+            "images": {
+                "count": len(images),
+                "size": sum(i["size"] for i in images),
+                "in_use": sum(1 for i in images if i["in_use"]),
+            },
+        }
+
     def get_system_info(self, containers=None):
         """Engine info plus VaultOS container counts. Pass `containers` to avoid another Docker call."""
         try:

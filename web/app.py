@@ -246,6 +246,23 @@ def create_app(manager, users, sessions, history, clock=time.time):
             "roles": list(ROLES),
         }
 
+    @app.get("/api/system", dependencies=[Depends(allowed("view"))])
+    def system():
+        """Docker status and the downloaded VaultOS images."""
+        try:
+            status = manager.get_docker_status()
+            images = manager.list_images()
+        except Exception as e:
+            return {"docker": {"connected": False, "error": str(e)}, "images": []}
+        return {
+            "docker": status,
+            "images": [
+                {"id": i["id"].split(":")[-1][:12], "tags": i["tags"], "size": i["size"],
+                 "created": i["created"], "in_use": i["in_use"]}
+                for i in images
+            ],
+        }
+
     @app.get("/api/containers", dependencies=[Depends(allowed("view"))])
     def containers():
         now = clock()

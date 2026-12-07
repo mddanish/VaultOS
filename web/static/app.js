@@ -12,6 +12,7 @@ let currentView = null;
 
 const VIEWS = {
   containers: { title: "Containers", subtitle: "Desktop containers on this Docker host." },
+  docker: { title: "Docker", subtitle: "Docker status and the VaultOS images on this host." },
   users: { title: "Users", subtitle: "Who can log in, and what they can do.", admin: true },
   sessions: { title: "Sessions", subtitle: "Users logged in now.", admin: true },
   history: { title: "History", subtitle: "Logins, desktop opens and every action.", admin: true },
@@ -146,6 +147,15 @@ function label(value) {
   return value.length <= 3 ? value.toUpperCase() : value[0].toUpperCase() + value.slice(1);
 }
 
+function formatBytes(n) {
+  let value = Number(n) || 0;
+  for (const unit of ["B", "KB", "MB", "GB", "TB"]) {
+    if (value < 1024 || unit === "TB") return unit === "B" ? `${value} B` : `${value.toFixed(1)} ${unit}`;
+    value /= 1024;
+  }
+  return "";
+}
+
 function roleBadge(role) {
   return el("span", `role-badge role-${role}`, role);
 }
@@ -197,7 +207,9 @@ async function route() {
 }
 
 async function reload() {
-  const loaders = { containers: loadContainers, users: loadUsers, sessions: loadSessions, history: loadHistory };
+  const loaders = {
+    containers: loadContainers, docker: loadDocker, users: loadUsers, sessions: loadSessions, history: loadHistory,
+  };
   if (loaders[currentView]) await loaders[currentView]().catch(fail);
 }
 
@@ -352,6 +364,43 @@ async function openDesktop(c) {
   } catch (e) {
     if (tab) tab.close();
     fail(e);
+  }
+}
+
+// ---------- docker ----------
+
+async function loadDocker() {
+  const data = await api("GET", "/api/system");
+  const d = data.docker;
+  const error = $("#docker-error");
+  error.classList.toggle("d-none", d.connected);
+  if (!d.connected) {
+    error.textContent = `Docker is not reachable: ${d.error || "unknown error"}`;
+    ["#docker-engine", "#docker-os", "#docker-cpus", "#docker-images"].forEach((s) => { $(s).textContent = "-"; });
+    ["#docker-api", "#docker-kernel", "#docker-memory", "#docker-images-sub"].forEach((s) => { $(s).textContent = ""; });
+  } else {
+    $("#docker-engine").textContent = `v${d.engine_version}`;
+    $("#docker-api").textContent = `API ${d.api_version} · Connected`;
+    $("#docker-os").textContent = d.os || "Unknown";
+    $("#docker-os").title = d.os || "";
+    $("#docker-kernel").textContent = [d.arch, d.kernel && `kernel ${d.kernel}`].filter(Boolean).join(" · ");
+    $("#docker-cpus").textContent = `${d.cpus} CPU`;
+    $("#docker-memory").textContent = `${formatBytes(d.memory)} memory`;
+    $("#docker-images").textContent = `${d.images.count} image${d.images.count === 1 ? "" : "s"}`;
+    $("#docker-images-sub").textContent = `${formatBytes(d.images.size)} · ${d.images.in_use} in use`;
+  }
+  const body = $("#image-rows");
+  body.replaceChildren();
+  if (!data.images.length) emptyRow(body, 5, "layers", "No VaultOS images downloaded yet.");
+  for (const i of data.images) {
+    const tr = el("tr");
+    const tags = el("td");
+    i.tags.forEach((t, n) => tags.appendChild(el("div", n ? "cell-sub" : "cell-main mono", t)));
+    const created = el("td", "text-nowrap", i.created ? new Date(i.created).toLocaleDateString() : "-");
+    const status = el("td");
+    status.appendChild(el("span", `pill ${i.in_use ? "pill-running" : "pill-unused"}`, i.in_use ? "In use" : "Unused"));
+    tr.append(tags, el("td", "mono", i.id), el("td", "text-nowrap", formatBytes(i.size)), created, status);
+    body.appendChild(tr);
   }
 }
 
