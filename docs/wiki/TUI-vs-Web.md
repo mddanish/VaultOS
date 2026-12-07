@@ -1,0 +1,31 @@
+# TUI vs Web
+
+Both interfaces manage the same containers. Use the TUI for full control on the Docker host. Use VaultOS Web for day-to-day use from a browser and for several users.
+
+| Feature | TUI | Web |
+|---------|:---:|:---:|
+| List containers: ID, name, status, OS, desktop, port, time left | Yes | Yes |
+| Live CPU / memory per container | Yes | No |
+| Delete expired containers automatically | Yes (every 3 s) | Yes (every 10 s) |
+| Open desktop | Yes (opens your browser) | Yes (new tab, logged in History) |
+| Start / stop / delete | Yes | Yes (operator, admin) |
+| Create: Default / Ephemeral / Persistent mode | Yes | Yes |
+| Create: OS and desktop, custom image | Yes | Yes |
+| Create: network (bridge / host) | Yes | Yes |
+| Create: CPU cores, memory | Yes | Yes |
+| Create: desktop login, harden, GPU | Yes | Yes |
+| Create: custom username, home folder mapping | Yes | No |
+| Templates | Yes | No |
+| Change expiry / never expire | Yes | No |
+| Container logs | Yes | No |
+| Shell (user or root) | Yes | No |
+| Image manager (installed images, store, updates) | Yes | No |
+| Users and roles | No | Yes |
+| Login, sessions, history | No | Yes |
+| Remote access | No (local terminal) | Yes (see [Security](Security)) |
+
+Notes:
+
+* Both interfaces create containers through the same code (`docker_manager.py`), so the same input is accepted or refused in both.
+* An expiry changed in the TUI is also used by the web (it is stored in `~/.vaultos/expiry.json`).
+* Use the TUI (or `docker` commands) for the features that the web does not have.

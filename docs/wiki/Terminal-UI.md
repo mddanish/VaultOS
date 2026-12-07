@@ -1,0 +1,49 @@
+# Terminal UI
+
+Start with `vaultos` (or `python main.py`).
+
+## Dashboard
+
+The table lists every container VaultOS created: ID, name, status, OS, desktop, port, CPU, memory and time left before expiry.
+
+* The list refreshes every 3 seconds. Expired containers are deleted during the refresh.
+* CPU and memory are sampled every 5 seconds.
+* Names show `(hardened)` and `(gpu)` when those options are on.
+* Use the arrow keys to select a container.
+
+## Keys and buttons
+
+| Key | Button | Action |
+|-----|--------|--------|
+| `c` | Create | Open the creation wizard. |
+| | Start | Start the selected container. |
+| | Stop | Stop the selected container. |
+| `o` | Open | Open the desktop in your browser. |
+| `l` | Logs | Show the container log. New lines follow; `f` toggles follow, `Esc` closes. |
+| `s` | Shell | Open a shell as the desktop user (`abc` or your custom user). `exit` returns to VaultOS. |
+| `S` | | Open a root shell. |
+| `e` | Expiry | Set a new time left, or *Never Expire*. |
+| `i` | | Image manager (see below). |
+| `d` | Delete | Delete the container (asks for confirmation). |
+| `r` | Refresh | Refresh the list. |
+| `?` | | About. |
+| `q` | | Quit. |
+
+The shell runs `docker exec`, so it needs the `docker` command on `PATH` and a running container.
+
+## Creation wizard
+
+1. **Template** (optional): pick a saved template, or type a name in *Save settings as template* to save the settings when you click Create. *Delete* removes the selected template.
+2. **Basic settings**: name, port, CPU cores, memory, network, desktop login, harden, GPU.
+3. **Mode**: Default, Ephemeral (with a timer) or Persistent (with a folder).
+4. **OS and desktop**, or a custom image.
+5. **Advanced** (Persistent only): custom username and home folder mapping.
+
+All options are described in [Desktop Options](Desktop-Options).
+
+## Image manager (`i`)
+
+* **Installed** tab: VaultOS images (webtop and `vaultos-custom-*`), their size and whether a container uses them. Remove one image, or *Remove unused* to free disk space. Images that a container uses are kept.
+* **Store** tab: every webtop OS / desktop for this machine and its status. *Download / Update* pulls the selected image. *Update All* pulls every downloaded desktop again.
+
+Running containers keep the old image until you create them again.
