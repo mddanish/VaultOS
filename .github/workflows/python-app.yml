@@ -37,3 +37,10 @@ jobs:
     - name: Test with pytest
       run: |
         pytest
+    - name: Build and check the package (same build as the PyPI release)
+      run: |
+        pip install build twine
+        python -m build
+        twine check --strict dist/*
+        # The web page must ship inside the wheel
+        python -m zipfile -l dist/*.whl | grep -q "web/static/app.js"

@@ -1,13 +1,36 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "vaultos"
-version = "1.10.0"
-description = "Terminal UI for managing LinuxServer.io webtop desktop containers"
+version = "1.10.1"
+description = "Terminal UI and web dashboard for managing LinuxServer.io webtop desktop containers"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [{ name = "Mohammed Danish Amber" }]
+keywords = ["docker", "webtop", "linux desktop", "tui", "textual", "containers", "linuxserver"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: System :: Systems Administration",
+    "Topic :: Utilities",
+]
 requires-python = ">=3.9"
 dependencies = [
     "textual>=0.40.0",
@@ -17,17 +40,21 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/mddanish/vaultos"
+Homepage = "https://github.com/mddanish/VaultOS"
+Repository = "https://github.com/mddanish/VaultOS"
+Issues = "https://github.com/mddanish/VaultOS/issues"
+Releases = "https://github.com/mddanish/VaultOS/releases"
 
 [project.scripts]
 vaultos = "main:main"
 
 [tool.setuptools]
 py-modules = ["main", "docker_manager", "config", "expiry_store", "storage", "templates"]
-packages = ["ui", "web"]
+# web.static holds the web page (no Python code); it is listed so setuptools ships it
+packages = ["ui", "web", "web.static"]
 
 [tool.setuptools.package-data]
-web = ["static/*"]
+"web.static" = ["*.html", "*.js", "*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
