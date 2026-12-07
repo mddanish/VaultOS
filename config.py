@@ -1,7 +1,7 @@
 import re
 
 # Keep in sync with pyproject.toml (checked by tests/test_version.py)
-VERSION = "1.14.0"
+VERSION = "1.15.0"
 
 # Supported webtop tags. Enterprise Linux ("el") tags are deprecated upstream
 # (linuxserver/docker-webtop, 07.05.26) and are no longer offered.
@@ -11,6 +11,7 @@ OS_DESKTOP_MAP = {
     "debian": ["i3", "kde", "mate", "xfce"],
     "fedora": ["i3", "kde", "mate", "xfce"],
     "ubuntu": ["i3", "kde", "mate", "xfce"],
+    "kali": ["xfce"],
 }
 
 OS_OPTIONS = [
@@ -19,9 +20,14 @@ OS_OPTIONS = [
     ("Debian", "debian"),
     ("Fedora", "fedora"),
     ("Ubuntu", "ubuntu"),
+    ("Kali Linux", "kali"),
 ]
 
 WEBTOP_REPO = "lscr.io/linuxserver/webtop"
+# Kali Linux (Xfce) is a separate LinuxServer image on the same Selkies base,
+# so it serves the desktop on HTTPS 3001 like webtop. One multi-arch tag.
+KALI_REPO = "lscr.io/linuxserver/kali-linux"
+KALI_TAG = "latest"
 
 # Selkies-based webtop images serve the GUI over HTTPS on 3001.
 # Port 3000 is plain HTTP and must be reverse-proxied, so it is not used.
@@ -97,14 +103,25 @@ def validate_port(port):
 
 
 def image_tag_for(os_name, desktop, arch):
-    """Returns the webtop tag for an OS/desktop pair."""
+    """Returns the webtop tag for an OS/desktop pair (Kali: a name for custom-user builds)."""
+    if os_name == "kali":
+        return f"{arch}-kali-{desktop}"
     if os_name == "alpine" and desktop == "xfce":
         return "latest"
     return f"{arch}-{os_name}-{desktop}"
 
 
+def image_ref_for(os_name, desktop, arch):
+    """Full image reference for an OS/desktop pair."""
+    if os_name == "kali":
+        return f"{KALI_REPO}:{KALI_TAG}"
+    return f"{WEBTOP_REPO}:{image_tag_for(os_name, desktop, arch)}"
+
+
 def parse_os_desktop_from_tag(image_ref):
-    """Best-effort (os, desktop) from a webtop image reference. Returns ('N/A', 'N/A') if unknown."""
+    """Best-effort (os, desktop) from a webtop or Kali image reference. Returns ('N/A', 'N/A') if unknown."""
+    if image_ref and image_ref.startswith(KALI_REPO + ":"):
+        return "kali", "xfce"
     if not image_ref or not image_ref.startswith(WEBTOP_REPO + ":"):
         return "N/A", "N/A"
     tag = image_ref.rsplit(":", 1)[-1]
@@ -140,15 +157,20 @@ def validate_image_ref(ref):
 
 
 def catalog_entries(arch):
-    """Every webtop OS/desktop pair VaultOS offers: (os, desktop, image reference)."""
+    """Every OS/desktop pair VaultOS offers: (os, desktop, image reference)."""
     return [
-        (os_name, desktop, f"{WEBTOP_REPO}:{image_tag_for(os_name, desktop, arch)}")
+        (os_name, desktop, image_ref_for(os_name, desktop, arch))
         for os_name, desktops in OS_DESKTOP_MAP.items() for desktop in desktops
     ]
 
 
+OS_LABELS = dict((value, label) for label, value in OS_OPTIONS)
+
+
 def format_os_label(os_name):
-    return os_name.capitalize() if os_name and os_name != "N/A" else "N/A"
+    if not os_name or os_name == "N/A":
+        return "N/A"
+    return OS_LABELS.get(os_name, os_name.capitalize())
 
 
 def format_desktop_label(desktop):

@@ -28,8 +28,10 @@ from config import (
     LABEL_PORT,
     LABEL_USER,
     LEGACY_CONTAINER_PORT,
+    KALI_REPO,
     WEBTOP_REPO,
     catalog_entries,
+    image_ref_for,
     image_tag_for,
     parse_os_desktop_from_tag,
     parse_timer_seconds,
@@ -235,8 +237,8 @@ CUSTOM_IMAGE_PREFIX = "vaultos-custom-"
 
 
 def is_vaultos_tag(tag):
-    """Tags VaultOS manages: webtop base images and its custom-user builds."""
-    return tag.startswith(WEBTOP_REPO + ":") or tag.startswith(CUSTOM_IMAGE_PREFIX)
+    """Tags VaultOS manages: webtop and Kali base images and its custom-user builds."""
+    return tag.startswith((WEBTOP_REPO + ":", KALI_REPO + ":", CUSTOM_IMAGE_PREFIX))
 
 
 def is_hardened(container):
@@ -362,8 +364,9 @@ class DockerManager:
                 else:
                     os_name = config.get('os', 'alpine')
                     desktop = config.get('desktop', 'xfce')
-                image_tag = image_tag_for(os_name, desktop, self._get_architecture())
-                base_image = f"{WEBTOP_REPO}:{image_tag}"
+                arch = self._get_architecture()
+                image_tag = image_tag_for(os_name, desktop, arch)
+                base_image = image_ref_for(os_name, desktop, arch)
 
             # 2. Labels. Validate the timer now, but start the clock only when the
             #    container starts (pull/build can take longer than the timer).

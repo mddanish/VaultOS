@@ -148,6 +148,12 @@ function label(value) {
   return value.length <= 3 ? value.toUpperCase() : value[0].toUpperCase() + value.slice(1);
 }
 
+const OS_NAMES = { kali: "Kali Linux" };
+
+function osLabel(value) {
+  return OS_NAMES[value] || label(value);
+}
+
 function formatBytes(n) {
   let value = Number(n) || 0;
   for (const unit of ["B", "KB", "MB", "GB", "TB"]) {
@@ -280,7 +286,7 @@ function renderContainers() {
     status.appendChild(el("span", `pill pill-${c.status}`, c.status));
 
     const os = el("td");
-    os.append(el("div", "fw-semibold", label(c.os)), el("div", "cell-sub cell-sub-plain", label(c.desktop)));
+    os.append(el("div", "fw-semibold", osLabel(c.os)), el("div", "cell-sub cell-sub-plain", label(c.desktop)));
 
     const port = el("td");
     if (c.port) {
@@ -440,7 +446,7 @@ function appCard(e) {
   const known = ["alpine", "arch", "debian", "fedora", "ubuntu", "kali"].includes(e.os);
   head.appendChild(el("div", `app-logo os-${known ? e.os : "other"}`, label(e.os).slice(0, 2)));
   const names = el("div");
-  names.append(el("div", "app-title", label(e.os)), el("div", "app-desktop", label(e.desktop)));
+  names.append(el("div", "app-title", osLabel(e.os)), el("div", "app-desktop", label(e.desktop)));
   head.appendChild(names);
 
   const meta = el("div", "app-meta");
@@ -507,7 +513,7 @@ async function pullImages(images) {
 }
 
 async function removeImage(e) {
-  const name = `${label(e.os)} ${label(e.desktop)}`;
+  const name = `${osLabel(e.os)} ${label(e.desktop)}`;
   if (!await confirmDialog(`Remove ${name}?`, `${e.image} is deleted from this host. It can be downloaded again.`,
     "Remove")) return;
   await api("POST", "/api/store/remove", { image: e.image });
@@ -611,7 +617,7 @@ async function loadDocker() {
 
 function fillOs() {
   const os = $("#create-form [name=os]");
-  os.replaceChildren(...Object.keys(options.os).map((o) => new Option(label(o), o)));
+  os.replaceChildren(...Object.keys(options.os).map((o) => new Option(osLabel(o), o)));
   os.addEventListener("change", fillDesktops);
   fillDesktops();
 }

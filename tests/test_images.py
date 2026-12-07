@@ -52,6 +52,7 @@ class FakeManager:
 class TestTags(unittest.TestCase):
     def test_is_vaultos_tag(self):
         self.assertTrue(is_vaultos_tag("lscr.io/linuxserver/webtop:latest"))
+        self.assertTrue(is_vaultos_tag("lscr.io/linuxserver/kali-linux:latest"))
         self.assertTrue(is_vaultos_tag("vaultos-custom-dev:amd64-ubuntu-kde"))
         self.assertFalse(is_vaultos_tag("alpine:latest"))
         self.assertFalse(is_vaultos_tag("linuxserver/webtop:latest"))

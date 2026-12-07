@@ -22,6 +22,9 @@ The desktop uses HTTPS with a self-signed certificate. Accept the browser warnin
 | OS | Desktops |
 |----|----------|
 | Alpine, Arch, Debian, Fedora, Ubuntu | i3, KDE, MATE, XFCE |
+| Kali Linux | XFCE |
+
+Kali Linux uses the LinuxServer image `lscr.io/linuxserver/kali-linux:latest` (amd64 and arm64). It serves the desktop like webtop (HTTPS on port 3001) and supports the same options.
 
 Enterprise Linux (`el`) images are deprecated upstream and are not offered.
 
