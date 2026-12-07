@@ -5,6 +5,7 @@ import platform
 import socket
 import time
 import uuid
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 
 import docker
@@ -234,6 +235,19 @@ class ShellSession:
 
 
 CUSTOM_IMAGE_PREFIX = "vaultos-custom-"
+
+
+def parse_log_timestamp(stamp):
+    """Seconds since the epoch from a Docker log timestamp (RFC 3339, nanoseconds), or None."""
+    if not stamp.endswith("Z") or "T" not in stamp:
+        return None
+    base, _, fraction = stamp[:-1].partition(".")
+    try:
+        when = datetime.strptime(base, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    digits = (fraction + "000000")[:6] if fraction.isdigit() else "0"
+    return when.timestamp() + int(digits) / 1e6
 
 
 def is_vaultos_tag(tag):
@@ -588,6 +602,34 @@ class DockerManager:
         )["Id"]
         sock = api.exec_start(exec_id, tty=True, socket=True)
         return ShellSession(api, exec_id, sock)
+
+    def read_logs(self, container_id: str, tail: int = 500, since: float = None):
+        """
+        Log lines for the web viewer: the last `tail` lines, or with `since` (a value
+        returned before) only the lines written after it. Returns
+        {"lines": [text, ...], "last": timestamp of the newest line (or since, or now)}.
+        """
+        try:
+            container = self.client.containers.get(container_id)
+            kwargs = {"stdout": True, "stderr": True, "timestamps": True, "tail": tail}
+            if since is not None:
+                kwargs["since"] = int(since)  # Whole seconds: lines up to `since` are dropped below
+            raw = container.logs(**kwargs)
+        except Exception as e:
+            raise RuntimeError(f"Failed to read logs: {e}")
+        lines, last = [], since
+        for line in raw.decode("utf-8", "replace").splitlines():
+            stamp, _, text = line.partition(" ")
+            ts = parse_log_timestamp(stamp)
+            if ts is None:
+                ts, text = last, line
+            elif since is not None and ts <= since:
+                continue
+            lines.append(text)
+            if ts is not None:
+                last = ts
+        # No timestamped line yet: continue from now, so the next call does not repeat the tail
+        return {"lines": lines, "last": last if last is not None else time.time()}
 
     def open_log_stream(self, container_id: str, tail: int = 500):
         """

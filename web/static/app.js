@@ -319,6 +319,7 @@ function renderContainers() {
           await loadContainers();
         })));
       }
+      actions.appendChild(iconButton("file-earmark-text", "Logs", "", () => showLogs(c)));
       actions.appendChild(iconButton("clock-history", "Change expiry", "icon-expiry", () => showExpiry(c)));
       actions.appendChild(iconButton("trash3", "Delete", "icon-danger", async (e) => {
         const button = e.currentTarget;
@@ -334,6 +335,63 @@ function renderContainers() {
 
     tr.append(name, status, os, port, expires, actionsTd);
     body.appendChild(tr);
+  }
+}
+
+const LOG_MAX_LINES = 5000;
+const LOG_POLL_MS = 2000;
+const logs = { container: null, last: null, timer: null, lines: 0, busy: false };
+
+function showLogs(c) {
+  stopLogs();
+  logs.container = c;
+  logs.last = null;
+  logs.lines = 0;
+  $("#logs-title").textContent = `Logs: ${c.base_name || c.name}`;
+  $("#logs-view").textContent = "";
+  $("#logs-status").textContent = "Loading...";
+  $("#logs-follow").checked = true;
+  bootstrap.Modal.getOrCreateInstance($("#logs-modal")).show();
+  pollLogs();
+}
+
+function stopLogs() {
+  clearTimeout(logs.timer);
+  logs.timer = null;
+  logs.container = null;
+}
+
+function appendLogLines(lines) {
+  if (!lines.length) return;
+  const view = $("#logs-view");
+  const atBottom = view.parentElement.scrollHeight - view.parentElement.scrollTop - view.parentElement.clientHeight < 40;
+  view.appendChild(document.createTextNode(lines.join("\n") + "\n"));
+  logs.lines += lines.length;
+  if (logs.lines > LOG_MAX_LINES) {
+    // Keep the newest lines only
+    const all = view.textContent.split("\n");
+    view.textContent = all.slice(all.length - LOG_MAX_LINES - 1).join("\n");
+    logs.lines = LOG_MAX_LINES;
+  }
+  if ($("#logs-follow").checked || atBottom) view.parentElement.scrollTop = view.parentElement.scrollHeight;
+}
+
+async function pollLogs() {
+  const c = logs.container;
+  if (!c || logs.busy) return;
+  logs.busy = true;
+  try {
+    const q = logs.last === null ? "" : `&since=${logs.last}`;
+    const r = await api("GET", `/api/containers/${c.id}/logs?tail=500${q}`);
+    if (logs.container !== c) return;
+    appendLogLines(r.lines);
+    if (r.last !== null) logs.last = r.last;
+    $("#logs-status").textContent = logs.lines ? `${logs.lines} lines` : "No log lines yet.";
+  } catch (err) {
+    if (logs.container === c) $("#logs-status").textContent = err.message;
+  } finally {
+    logs.busy = false;
+    if (logs.container === c && $("#logs-follow").checked) logs.timer = setTimeout(pollLogs, LOG_POLL_MS);
   }
 }
 
@@ -893,6 +951,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (err) {
       fail(err);
     }
+  });
+  $("#logs-modal").addEventListener("hidden.bs.modal", stopLogs);
+  $("#logs-follow").addEventListener("change", (e) => {
+    clearTimeout(logs.timer);
+    if (e.target.checked && logs.container) pollLogs();
   });
   $("#expiry-form").addEventListener("submit", (e) => {
     e.preventDefault();

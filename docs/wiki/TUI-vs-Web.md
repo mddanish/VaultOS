@@ -19,7 +19,7 @@ Both interfaces manage the same containers. Use the TUI for full control on the 
 | Create: custom username, home folder mapping | Yes | No |
 | Templates | Yes | No |
 | Change expiry / never expire | Yes | Yes (operator, admin) |
-| Container logs | Yes | No |
+| Container logs | Yes | Yes (operator, admin) |
 | Shell (user or root) | Yes | No |
 | App Store: downloaded / available / updates, download, update, remove | Yes | Yes (operator, admin change images) |
 | Download progress with percentage and bar | Yes | Yes |
