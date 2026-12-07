@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # to start the PyPI publish workflow
 
 concurrency:
   group: release
@@ -61,3 +62,13 @@ jobs:
           TARGET: ${{ steps.meta.outputs.target }}
         run: |
           gh release create "$TAG" --target "$TARGET" --title "VaultOS $TAG" --generate-notes
+
+      - name: Publish to PyPI
+        # A release made with the built-in token does not trigger other workflows,
+        # so start the publish workflow directly.
+        if: steps.meta.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          gh workflow run python-publish.yml --ref main -f tag="$TAG"
