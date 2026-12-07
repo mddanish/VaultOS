@@ -23,7 +23,7 @@ Both interfaces manage the same containers. Use the TUI for full control on the 
 | Shell (user or root) | Yes | No |
 | App Store: downloaded / available / updates, download, update, remove | Yes | Yes (operator, admin change images) |
 | Download progress with percentage and bar | Yes | Yes |
-| Remove all unused images | Yes | No |
+| Remove one or all unused images | Yes | Yes (operator, admin; Docker tab) |
 | Users and roles | No | Yes |
 | Login, sessions, history | No | Yes |
 | Remote access | No (local terminal) | Yes (see [Security](Security)) |

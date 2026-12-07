@@ -758,7 +758,12 @@ async function loadDocker() {
   }
   const body = $("#image-rows");
   body.replaceChildren();
-  if (!data.images.length) emptyRow(body, 5, "layers", "No VaultOS images downloaded yet.");
+  if (!data.images.length) emptyRow(body, 6, "layers", "No VaultOS images downloaded yet.");
+  const unused = data.images.filter((i) => !i.in_use);
+  $("#images-prune").classList.toggle("d-none", !can.manage());
+  $("#images-prune").disabled = !unused.length;
+  $("#images-prune").dataset.count = unused.length;
+  $("#images-prune").dataset.size = unused.reduce((n, i) => n + i.size, 0);
   for (const i of data.images) {
     const tr = el("tr");
     const tags = el("td");
@@ -766,7 +771,21 @@ async function loadDocker() {
     const created = el("td", "text-nowrap", i.created ? new Date(i.created).toLocaleDateString() : "-");
     const status = el("td");
     status.appendChild(el("span", `pill ${i.in_use ? "pill-running" : "pill-unused"}`, i.in_use ? "In use" : "Unused"));
-    tr.append(tags, el("td", "mono", i.id), el("td", "text-nowrap", formatBytes(i.size)), created, status);
+    const actionsTd = el("td");
+    if (can.manage() && !i.in_use) {
+      const actions = el("div", "actions");
+      actions.appendChild(textButton("Remove", "danger", async (e) => {
+        const button = e.currentTarget;
+        if (!await confirmDialog(`Remove ${i.tags[0]}?`, "The image is deleted from this host. It can be downloaded again.", "Remove")) return;
+        await busy(button, async () => {
+          await api("POST", "/api/images/remove", { id: i.id });
+          toast(`Removed ${i.tags[0]}.`);
+          await loadDocker();
+        });
+      }));
+      actionsTd.appendChild(actions);
+    }
+    tr.append(tags, el("td", "mono", i.id), el("td", "text-nowrap", formatBytes(i.size)), created, status, actionsTd);
     body.appendChild(tr);
   }
 }
@@ -1026,6 +1045,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (err) {
       fail(err);
     }
+  });
+  $("#images-prune").addEventListener("click", async (e) => {
+    const button = e.currentTarget;
+    const count = Number(button.dataset.count);
+    const size = formatBytes(Number(button.dataset.size));
+    if (!await confirmDialog(`Remove ${count} unused image${count === 1 ? "" : "s"}?`,
+      `Up to ${size} is freed. Images are downloaded again when needed.`, "Remove")) return;
+    await busy(button, async () => {
+      const r = await api("POST", "/api/images/prune");
+      if (r.errors.length) fail(new Error(`${r.errors.length} failed: ${r.errors[0]}`));
+      toast(`Removed ${r.removed.length} tag${r.removed.length === 1 ? "" : "s"}.`);
+    });
+    await loadDocker().catch(fail);  // After busy(), so the button state comes from the new list
   });
   $("#logs-modal").addEventListener("hidden.bs.modal", stopLogs);
   $("#logs-follow").addEventListener("change", (e) => {

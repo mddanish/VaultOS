@@ -211,10 +211,15 @@
             </div>
           </div>
           <div class="card-panel">
-            <div class="panel-header"><h2>Downloaded VaultOS images</h2></div>
+            <div class="panel-header d-flex align-items-center justify-content-between gap-2">
+              <h2>Downloaded VaultOS images</h2>
+              <button type="button" class="btn btn-outline-danger btn-sm manage-only d-none" id="images-prune">
+                <i class="bi bi-trash3"></i> Remove all unused
+              </button>
+            </div>
             <div class="table-responsive">
               <table class="table table-panel align-middle mb-0">
-                <thead><tr><th>Image</th><th>ID</th><th>Size</th><th>Created</th><th>Status</th></tr></thead>
+                <thead><tr><th>Image</th><th>ID</th><th>Size</th><th>Created</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
                 <tbody id="image-rows"></tbody>
               </table>
             </div>

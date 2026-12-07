@@ -131,7 +131,8 @@ Both interfaces manage the same containers and can run at the same time.
 | Change expiry / never expire | ✅ | ✅ |
 | App Store (download, update, remove desktops, with progress) | ✅ | ✅ |
 | Container logs (follow new lines) | ✅ | ✅ |
-| Templates, shell, remove all unused images | ✅ | ❌ |
+| Remove one or all unused VaultOS images (also custom builds) | ✅ | ✅ |
+| Templates, shell | ✅ | ❌ |
 | Users, roles, sessions, history | ❌ | ✅ |
 
 ### Running Tests
@@ -203,7 +204,7 @@ python main.py web            # or: vaultos web
 *   **More actions** (⋮, operator, admin): *Logs*, *Change expiry* and *Delete*.
 *   **Logs** (operator, admin): *Logs* in the ⋮ menu shows its last 500 log lines and follows new lines every 2 seconds (switch *Follow new lines* off to stop), like `l` in the TUI. Opening a log is logged in *History*.
 *   **Change expiry** (operator, admin): *Change expiry* in the ⋮ menu sets a new time left from now (e.g. `30m`, `2h`, `1d`) or *Never expire*, like `e` in the TUI. Logged in *History*.
-*   **Docker** tab (every role): Docker engine and API version, host OS, CPUs and memory, and the downloaded VaultOS images with size, date and whether a container uses them.
+*   **Docker** tab (every role): Docker engine and API version, host OS, CPUs and memory, and the downloaded VaultOS images with size, date and whether a container uses them. Operators and admins can *Remove* an unused image (including `vaultos-custom-*` builds) or *Remove all unused*, like the TUI's *Installed* tab; images in use or downloading are kept. Logged in *History*.
 *   **Account** tab: every user can change their own password.
 *   Users can also be managed from the command line (each option runs and exits):
     ```bash

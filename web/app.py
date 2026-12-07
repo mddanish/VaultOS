@@ -78,6 +78,10 @@ class ExpiryBody(BaseModel):
     never: bool = False
 
 
+class ImageIdBody(BaseModel):
+    id: str = Field(pattern=r"^[0-9a-f]{12}$")  # Short ID, as GET /api/system lists it
+
+
 class StoreCheckBody(BaseModel):
     force: bool = False
 
@@ -292,6 +296,46 @@ def create_app(manager, users, sessions, history, clock=time.time, jobs=None):
                 for i in images
             ],
         }
+
+    # ---------- images (Docker tab) ----------
+
+    def short_id(image):
+        return image["id"].split(":")[-1][:12]
+
+    @app.post("/api/images/remove", dependencies=[Depends(require_csrf)])
+    def image_remove(body: ImageIdBody, request: Request, user: str = Depends(allowed("manage"))):
+        """Removes one VaultOS image (webtop, Kali or vaultos-custom-*) that no container uses."""
+        images = run(manager.list_images)
+        image = next((i for i in images if short_id(i) == body.id), None)
+        target = ", ".join(image["tags"]) if image else body.id
+
+        def work():
+            if image is None:
+                raise HTTPException(404, "No such VaultOS image.")
+            if image["in_use"]:
+                raise HTTPException(400, "This image is used by a container. Delete the container first.")
+            if set(image["tags"]) & jobs.active():
+                raise HTTPException(400, "This image is downloading.")
+            run(manager.remove_image, image)
+        logged(request, user, "remove image", target, work)
+        return {"removed": image["tags"]}
+
+    @app.post("/api/images/prune", dependencies=[Depends(require_csrf)])
+    def image_prune(request: Request, user: str = Depends(allowed("manage"))):
+        """Removes every VaultOS image no container uses (like Remove All Unused in the TUI)."""
+        active = jobs.active()
+        removed, errors = [], []
+        for image in run(manager.list_images):
+            if image["in_use"] or set(image["tags"]) & active:
+                continue
+            try:
+                manager.remove_image(image)
+                removed.extend(image["tags"])
+            except RuntimeError as e:
+                errors.append(str(e))
+        history.add(user, "remove unused images", f"{len(removed)} tag(s)", client_ip(request),
+                    ok=not errors, detail="; ".join(errors))
+        return {"removed": removed, "errors": errors}
 
     # ---------- app store ----------
 
