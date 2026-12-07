@@ -18,12 +18,13 @@ Built with Python and [Textual](https://textual.textualize.io/).
 *   **Hardened Desktops**: Optional lock-down for shared or kiosk-style desktops.
 *   **GPU Acceleration**: Optional Intel/AMD GPU passthrough (`/dev/dri`) on Linux hosts.
 *   **Image Cleanup**: See which VaultOS images are unused and free disk space. Only VaultOS's own tags are removed; images any container uses are kept.
-*   **App Store**: Every desktop (webtop and Kali Linux) as *Downloaded*, *Available* and *Updates*; download, update or remove with a percentage progress bar (TUI and web). Custom images in the wizard.
+*   **App Store**: Every desktop (webtop and Kali Linux) and app as *Downloaded*, *Available* and *Updates*; download, update or remove with a percentage progress bar (TUI and web). Custom images in the wizard.
 *   **VaultOS Web**: Manage containers from a browser (`vaultos web`) with users, roles and session history.
 *   **Quick Actions**: Open a desktop in your browser, change or remove an expiry, and delete with confirmation.
 *   **Creation Wizard**: Step-by-step wizard to deploy new desktops.
     *   **Multiple Distros**: Alpine, Arch, Debian, Fedora, Ubuntu and Kali Linux.
     *   **Desktop Environments**: XFCE, KDE, MATE, i3.
+    *   **Apps**: Run one app instead of a full desktop: browsers (Firefox, Chromium, Brave, LibreWolf, Ungoogled Chromium, Zen), developer tools (VSCodium, VS Code, GitHub Desktop, GitQlient, DB Browser for SQLite), security (Wireshark, Remmina, KeePassXC) and office (LibreOffice, Thunderbird, Obsidian).
 *   **Modes**:
     *   **Ephemeral**: Temporary disposable desktops with auto-expiry timers (e.g., "30s", "15m", "1h", "1d").
     *   **Persistent**: Durable environments with data persistence.
@@ -153,7 +154,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
     *   `l`: View logs of selected container (follows new lines; `f` toggles follow, `Esc` closes)
     *   `s`: Open a shell in a popup as the desktop user (`abc` or your custom user). Type `exit`, press `Ctrl+]` or click *Close* to return to the dashboard. Full-screen programs (`top`, `vi`, `nano`) work, and the shell follows the popup size.
     *   `S`: Open a root shell in a popup
-    *   `i`: Manage images. *Installed* tab: list VaultOS images (webtop, Kali Linux and `vaultos-custom-*`), remove one, or remove all unused. *App Store* tab: every OS/desktop for this machine (including Kali Linux), in three lists: *Downloaded*, *Available* and *Updates* (downloaded desktops with a newer image in the registry; checked when the tab opens and with *Check Updates*). *Download* / *Update* pulls the selected desktop, *Update All* pulls every desktop in *Updates*, *Remove* deletes a downloaded desktop no container uses. Downloads show a progress bar with a percentage. Running containers keep the old image until they are re-created.
+    *   `i`: Manage images. *Installed* tab: list VaultOS images (webtop, Kali Linux, apps and `vaultos-custom-*`), remove one, or remove all unused. *App Store* tab: every OS/desktop for this machine (including Kali Linux and the apps), in three lists: *Downloaded*, *Available* and *Updates* (downloaded desktops with a newer image in the registry; checked when the tab opens and with *Check Updates*). *Download* / *Update* pulls the selected desktop, *Update All* pulls every desktop in *Updates*, *Remove* deletes a downloaded desktop no container uses. Downloads show a progress bar with a percentage. Running containers keep the old image until they are re-created.
     *   `w`: Web users, sessions and history (same files as `vaultos web`). *Users*: add, change role, reset password, remove. *Sessions*: who is logged in to the web; *End session* logs them out. *History*: the web History, filter by user. Changes are logged in History as the user `tui`, and changing a user's role or password, or removing the user, ends that user's web sessions.
     *   `d`: Delete selected container (asks for confirmation)
     *   `r`: Refresh List
@@ -201,7 +202,7 @@ python main.py web            # or: vaultos web
 *   **Users** tab (admin): add users, change roles, reset passwords, remove users. The last admin cannot be removed or demoted, and nobody can remove their own account. A changed role takes effect at once; changing a user's role or password, or removing them, ends their sessions.
 *   **Sessions** tab (admin): who is logged in, from which IP, since when and last activity. *End session* logs a user out.
 *   **History** tab (admin): logins (including failed ones), logouts, desktop opens and every action, with time, user, target, IP and result. Filter by user. Passwords are never logged. The history is kept in `~/.vaultos/web_history.jsonl`.
-*   **App Store** tab: every desktop (webtop and Kali Linux) as *Downloaded*, *Available* and *Updates* cards. *Check for updates* compares downloaded desktops with the registry (cached 10 minutes). Operators and admins can *Download*, *Update*, *Update all* and *Remove* (not for images in use). Downloads run one at a time on the server with a percentage and progress bar, keep running when the page is closed, and are logged in *History*. Viewers see the store but cannot change it.
+*   **App Store** tab: every desktop (webtop and Kali Linux) and app as *Downloaded*, *Available* and *Updates* cards. *Check for updates* compares downloaded desktops with the registry (cached 10 minutes). Operators and admins can *Download*, *Update*, *Update all* and *Remove* (not for images in use). Downloads run one at a time on the server with a percentage and progress bar, keep running when the page is closed, and are logged in *History*. Viewers see the store but cannot change it.
 *   **Advanced options** (persistent mode): the create form's *Advanced options* switch sets a custom desktop user name and a host folder mounted as its home, like the TUI wizard's Advanced step.
 *   **Shell** (operator, admin): *Shell* in a running container's ⋮ menu opens a terminal in a dialog as the desktop user; *Root shell* is for admins only. Type `exit` or close the dialog to end it. Logged in *History* as `open shell` / `open root shell`.
 *   **Templates** (operator, admin): the create form can *Use template* to fill in its settings, *Save settings as template* when you click Create, and delete a template. Same `~/.vaultos/templates.json` as the TUI wizard; name, port and the login password are never saved.
@@ -262,6 +263,7 @@ python main.py web            # or: vaultos web
 *   **WebSocket Issues**: If you use a custom username and experience disconnection, ensure you are using the latest version of VaultOS. The application patches internal container scripts (`/etc/cont-init.d`) to match your username.
 *   **Volume Permissions**: On Linux, creating persistent volumes might result in files owned by `root` or `1000:1000`. VaultOS attempts to `chown` directories, but user-namespace remapping in standard Docker can vary.
 *   **Distros**: Alpine, Arch, Debian, Fedora and Ubuntu, each with i3, KDE, MATE or XFCE, plus Kali Linux with XFCE (`lscr.io/linuxserver/kali-linux`).
+*   **Apps**: Single-app LinuxServer images (`lscr.io/linuxserver/<app>`) on the same base as webtop. A custom username and home folder are for desktops only.
 *   **Enterprise Linux**: `el` images are deprecated upstream and are no longer offered.
 *   **Resource Limits**: Containers default to **2 CPU Cores** and **1GB RAM**. You can change this per container in the wizard; CPU cannot exceed the host's core count.
 *   **Expiry Changes**: Docker labels cannot change after creation, so expiry changes are saved in `~/.vaultos/expiry.json`. They apply only on this machine, in both the TUI and the web.

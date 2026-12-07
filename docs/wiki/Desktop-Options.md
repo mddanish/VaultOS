@@ -28,6 +28,22 @@ Kali Linux uses the LinuxServer image `lscr.io/linuxserver/kali-linux:latest` (a
 
 Enterprise Linux (`el`) images are deprecated upstream and are not offered.
 
+## Apps
+
+Instead of a full desktop, a container can run one app. Choose the app type as the OS (*Browser*, *Developer*, *Security* or *Office*), then the app:
+
+| Type | Apps |
+|------|------|
+| Browser | Firefox, Chromium, Brave, LibreWolf, Ungoogled Chromium, Zen Browser |
+| Developer | VSCodium, VS Code, GitHub Desktop, GitQlient, DB Browser for SQLite |
+| Security | Wireshark, Remmina, KeePassXC |
+| Office | LibreOffice, Thunderbird, Obsidian |
+
+* Each app is a LinuxServer image (`lscr.io/linuxserver/<app>:latest`, amd64 and arm64) on the same base as webtop. It is served in the browser over HTTPS on port 3001, like a desktop.
+* Persistent and Ephemeral mode, network, CPU, memory, desktop login, harden and GPU work as for desktops. *Default* mode always uses the Alpine XFCE desktop.
+* Advanced options (custom username and home folder) are for desktops only. The wizard and the web form turn them off when an app is chosen.
+* Apps appear in the App Store next to the desktops, and in the container list as type and app (for example *Browser* / *Firefox*).
+
 **Custom image**: enter `name[:tag]`, for example a webtop image you built with extra apps. It replaces the OS / desktop choice. It must serve the desktop like webtop (HTTPS on port 3001). The list shows `Custom` as OS and desktop.
 
 ## Network

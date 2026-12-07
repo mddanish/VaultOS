@@ -31,7 +31,9 @@ from config import (
     LEGACY_CONTAINER_PORT,
     KALI_REPO,
     WEBTOP_REPO,
+    app_for_image,
     catalog_entries,
+    is_app_group,
     image_ref_for,
     image_tag_for,
     parse_os_desktop_from_tag,
@@ -251,8 +253,8 @@ def parse_log_timestamp(stamp):
 
 
 def is_vaultos_tag(tag):
-    """Tags VaultOS manages: webtop and Kali base images and its custom-user builds."""
-    return tag.startswith((WEBTOP_REPO + ":", KALI_REPO + ":", CUSTOM_IMAGE_PREFIX))
+    """Tags VaultOS manages: webtop, Kali and app base images and its custom-user builds."""
+    return tag.startswith((WEBTOP_REPO + ":", KALI_REPO + ":", CUSTOM_IMAGE_PREFIX)) or app_for_image(tag) is not None
 
 
 def is_hardened(container):
@@ -396,6 +398,8 @@ class DockerManager:
             username = None
             if mode == 'persistent' and config.get('advanced') and config.get('username'):
                 username = validate_username(config.get('username'))
+                if is_app_group(os_name):
+                    raise ValueError("A custom username and home folder are for desktops, not apps.")
             labels[LABEL_USER] = username or DEFAULT_DESKTOP_USER
 
             # 3. Pull base image if needed

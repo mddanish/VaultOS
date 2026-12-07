@@ -7,7 +7,7 @@ import os
 import sys
 from templates import validate_template_name
 from config import (
-    OS_OPTIONS, OS_DESKTOP_MAP, get_desktop_label, DEFAULT_CPUS, DEFAULT_MEMORY_GB, VERSION,
+    OS_OPTIONS, OS_DESKTOP_MAP, get_desktop_label, is_app_group, DEFAULT_CPUS, DEFAULT_MEMORY_GB, VERSION,
     parse_timer_seconds, validate_port, validate_username, host_mode_ports,
     validate_cpus, validate_image_ref, validate_memory_gb, validate_web_login,
 )
@@ -265,10 +265,10 @@ class CreateContainerModal(ModalScreen):
 
             # --- STEP 2: DETAILS ---
             with Vertical(id="step_2", classes="step-container hidden"):
-                yield Label("OS Distribution:")
+                yield Label("OS or app type:")
                 yield Select(OS_OPTIONS, prompt="Select OS", id="os_select")
                 
-                yield Label("Desktop Environment:")
+                yield Label("Desktop Environment:", id="desktop_label")
                 yield Select([], prompt="Select OS First", id="desktop_select", disabled=True)
 
                 yield Label("Custom image (optional, replaces OS and Desktop):")
@@ -391,7 +391,14 @@ class CreateContainerModal(ModalScreen):
             
             desktop_select.set_options(options)
             desktop_select.disabled = False
-            desktop_select.prompt = "Select Desktop"
+            app = is_app_group(os_val)
+            desktop_select.prompt = "Select App" if app else "Select Desktop"
+            self.query_one("#desktop_label", Label).update("App:" if app else "Desktop Environment:")
+            # A custom user and home folder are for desktops, not single-app images
+            advanced = self.query_one("#chk_advanced", Checkbox)
+            advanced.disabled = app
+            if app:
+                advanced.value = False
             
             # Reset value to blank to force user selection (unless a template set it)
             if options:
