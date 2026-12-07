@@ -341,3 +341,6 @@ h2 { font-size: 1.1rem; }
 .usage-bar { height: 4px; border-radius: 2px; background: var(--gray-bg); margin-top: .25rem; overflow: hidden; }
 .usage-fill { height: 100%; background: var(--green); transition: width .4s; }
 .usage-fill.usage-high { background: var(--orange); }
+
+/* Web shell (the terminal page is shown in this frame) */
+.shell-frame { display: block; width: 100%; height: 68vh; border: 0; background: #0b1a14; }

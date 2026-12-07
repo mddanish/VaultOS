@@ -394,6 +394,10 @@ function renderContainers() {
       }
       const menu = moreMenu();
       actions.appendChild(menu.root);
+      if (c.status === "running") {
+        menu.add("terminal", "Shell", "", () => openShell(c, false));
+        if (can.admin()) menu.add("terminal-fill", "Root shell", "", () => openShell(c, true));
+      }
       menu.add("file-earmark-text", "Logs", "", () => showLogs(c));
       menu.add("clock-history", "Change expiry", "", () => showExpiry(c));
       menu.divider();
@@ -411,6 +415,15 @@ function renderContainers() {
     tr.append(name, status, os, port, cpu, mem, expires, actionsTd);
     body.appendChild(tr);
   }
+}
+
+// ---------- shell ----------
+
+// The terminal is its own page (/shell) in a frame: closing the dialog unloads it, which ends the shell
+function openShell(c, root) {
+  $("#shell-title").textContent = `Shell: ${c.base_name || c.name} as ${root ? "root" : "desktop user"}`;
+  $("#shell-frame").src = `/shell?id=${encodeURIComponent(c.id)}&root=${root ? 1 : 0}`;
+  bootstrap.Modal.getOrCreateInstance($("#shell-modal")).show();
 }
 
 const LOG_MAX_LINES = 5000;
@@ -1138,6 +1151,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     await loadDocker().catch(fail);  // After busy(), so the button state comes from the new list
   });
   $("#logs-modal").addEventListener("hidden.bs.modal", stopLogs);
+  $("#shell-modal").addEventListener("hidden.bs.modal", () => { $("#shell-frame").src = "about:blank"; });
+  $("#shell-modal").addEventListener("shown.bs.modal", () => $("#shell-frame").focus());
   $("#logs-follow").addEventListener("change", (e) => {
     clearTimeout(logs.timer);
     if (e.target.checked && logs.container) pollLogs();

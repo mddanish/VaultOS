@@ -6,6 +6,8 @@ VaultOS Web ships these files unchanged (except removed source map comments), so
 |-------|---------|---------|
 | `bootstrap/bootstrap.min.css`, `bootstrap/bootstrap.bundle.min.js` | [Bootstrap](https://getbootstrap.com/) v5.3.8, Copyright 2011-2025 The Bootstrap Authors | MIT |
 | `bootstrap-icons/bootstrap-icons.css`, `bootstrap-icons/fonts/*` | [Bootstrap Icons](https://icons.getbootstrap.com/) v1.13.1, Copyright 2019-2024 The Bootstrap Authors | MIT |
+| `xterm/xterm.js`, `xterm/xterm.css` | [xterm.js](https://xtermjs.org/) v6.0.0 (`@xterm/xterm`), Copyright (c) 2017-2019 The xterm.js authors, (c) 2014-2016 SourceLair Private Company, (c) 2012-2013 Christopher Jeffrey | MIT |
+| `xterm/addon-fit.js` | [xterm.js fit add-on](https://github.com/xtermjs/xterm.js/tree/master/addons/addon-fit) v0.11.0 (`@xterm/addon-fit`), Copyright (c) 2019 The xterm.js authors | MIT |
 
 The look of VaultOS Web (`../style.css`) is adapted from the
 [Spark Admin](https://github.com/themewagon/spark-admin) template, Copyright Spark Admin Dev,

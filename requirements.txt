@@ -3,3 +3,4 @@ docker>=6.1.0
 fastapi>=0.110
 uvicorn>=0.23
 pyte>=0.8.1
+websockets>=12

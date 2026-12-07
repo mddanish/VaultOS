@@ -46,3 +46,5 @@ jobs:
         python -m zipfile -l dist/*.whl | grep -q "web/static/app.js"
         python -m zipfile -l dist/*.whl | grep -q "web/static/vendor/bootstrap/bootstrap.min.css"
         python -m zipfile -l dist/*.whl | grep -q "web/static/vendor/bootstrap-icons/fonts/bootstrap-icons.woff2"
+        python -m zipfile -l dist/*.whl | grep -q "web/static/vendor/xterm/xterm.js"
+        python -m zipfile -l dist/*.whl | grep -q "web/static/vendor/xterm/addon-fit.js"

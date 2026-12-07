@@ -133,7 +133,7 @@ Both interfaces manage the same containers and can run at the same time.
 | Container logs (follow new lines) | ✅ | ✅ |
 | Remove one or all unused VaultOS images (also custom builds) | ✅ | ✅ |
 | Templates (shared file) | ✅ | ✅ |
-| Shell | ✅ | ❌ |
+| Shell | ✅ | ✅ |
 | Users, roles, sessions, history | ❌ | ✅ |
 
 ### Running Tests
@@ -164,7 +164,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
 2.  **Template (optional)**: Pick a saved template to fill in the wizard, or type a name in *Save settings as template* to save this wizard's settings when you click Create. Templates are stored in `~/.vaultos/templates.json`; container name, port and the login password are never saved. *Delete* removes the selected template.
 3.  **Basic Config**: Set a name (e.g., `dev-box`), a local port (e.g., `3001`), CPU cores and memory (default 2 cores, 1 GB).
     *   **Network**: *Bridge* (default) maps your port to the container. *Host* shares the host's network: the desktop listens directly on your port (HTTPS) and port + 1 (HTTP), and both must be free. Host networking is fully supported on Linux; Docker Desktop on Windows/Mac has limits.
-    *   **Harden desktop (optional)**: Sets webtop's `HARDEN_DESKTOP`: the desktop user loses `sudo`, terminals and "open with" tools, and browser file transfers are off. Hardened containers show `(hardened)` after their name. Admins can still use the dashboard's shell (`s` / `S`), which runs through the Docker API (`exec`).
+    *   **Harden desktop (optional)**: Sets webtop's `HARDEN_DESKTOP`: the desktop user loses `sudo`, terminals and "open with" tools, and browser file transfers are off. Hardened containers show `(hardened)` after their name. Admins can still use the dashboard's shell (`s` / `S`) and the web shell, which runs through the Docker API (`exec`).
     *   **GPU acceleration (optional)**: Passes the host's `/dev/dri` into the container for hardware-accelerated graphics and video. Needs a Linux host with an Intel or AMD GPU (NVIDIA needs the NVIDIA Container Toolkit and is not covered). Creation fails with a clear message if `/dev/dri` is missing. GPU containers show `(gpu)` after their name.
     *   **Desktop Login (optional)**: Set a password (min 8 characters) to require a login. The login user defaults to `abc`. Leave the password empty for no login. This is basic auth, suitable only for a trusted local network.
 4.  **Choose Mode**:
@@ -191,7 +191,7 @@ python main.py web            # or: vaultos web
 ![VaultOS Web](https://raw.githubusercontent.com/mddanish/VaultOS/main/screenshots/Web.png)
 
 *   The first run creates the user `admin` and asks for its password (min 8 characters). Then open `http://127.0.0.1:8080/` and log in.
-*   The page works offline: Bootstrap and its icons ship with VaultOS (see `web/static/vendor/LICENSES.md`).
+*   The page works offline: Bootstrap, its icons and xterm.js ship with VaultOS (see `web/static/vendor/LICENSES.md`).
 *   Options: `--host` (default `127.0.0.1`, this computer only) and `--port` (default `8080`).
 *   **Roles**:
     *   `admin`: everything below, plus the *Users*, *Sessions* and *History* tabs.
@@ -202,6 +202,7 @@ python main.py web            # or: vaultos web
 *   **History** tab (admin): logins (including failed ones), logouts, desktop opens and every action, with time, user, target, IP and result. Filter by user. Passwords are never logged. The history is kept in `~/.vaultos/web_history.jsonl`.
 *   **App Store** tab: every desktop (webtop and Kali Linux) as *Downloaded*, *Available* and *Updates* cards. *Check for updates* compares downloaded desktops with the registry (cached 10 minutes). Operators and admins can *Download*, *Update*, *Update all* and *Remove* (not for images in use). Downloads run one at a time on the server with a percentage and progress bar, keep running when the page is closed, and are logged in *History*. Viewers see the store but cannot change it.
 *   **Advanced options** (persistent mode): the create form's *Advanced options* switch sets a custom desktop user name and a host folder mounted as its home, like the TUI wizard's Advanced step.
+*   **Shell** (operator, admin): *Shell* in a running container's ⋮ menu opens a terminal in a dialog as the desktop user; *Root shell* is for admins only. Type `exit` or close the dialog to end it. Logged in *History* as `open shell` / `open root shell`.
 *   **Templates** (operator, admin): the create form can *Use template* to fill in its settings, *Save settings as template* when you click Create, and delete a template. Same `~/.vaultos/templates.json` as the TUI wizard; name, port and the login password are never saved.
 *   **CPU / Memory** (every role): live CPU % and memory use / limit of running containers with small bars, updated every 5 seconds (one sample is shared by all users).
 *   **More actions** (⋮, operator, admin): *Logs*, *Change expiry* and *Delete*.
