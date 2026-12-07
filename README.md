@@ -126,7 +126,7 @@ Both interfaces manage the same containers and can run at the same time.
 | List, open, start, stop, delete | ✅ | ✅ |
 | Create (mode, OS/desktop, custom image, network, CPU, memory, login, harden, GPU) | ✅ | ✅ |
 | Custom username and home folder (Advanced) | ✅ | ❌ |
-| Live CPU / memory | ✅ | ❌ |
+| Live CPU / memory | ✅ | ✅ |
 | Docker status and downloaded VaultOS images | ✅ | ✅ |
 | Change expiry / never expire | ✅ | ✅ |
 | App Store (download, update, remove desktops, with progress) | ✅ | ✅ |
@@ -199,8 +199,10 @@ python main.py web            # or: vaultos web
 *   **Sessions** tab (admin): who is logged in, from which IP, since when and last activity. *End session* logs a user out.
 *   **History** tab (admin): logins (including failed ones), logouts, desktop opens and every action, with time, user, target, IP and result. Filter by user. Passwords are never logged. The history is kept in `~/.vaultos/web_history.jsonl`.
 *   **App Store** tab: every desktop (webtop and Kali Linux) as *Downloaded*, *Available* and *Updates* cards. *Check for updates* compares downloaded desktops with the registry (cached 10 minutes). Operators and admins can *Download*, *Update*, *Update all* and *Remove* (not for images in use). Downloads run one at a time on the server with a percentage and progress bar, keep running when the page is closed, and are logged in *History*. Viewers see the store but cannot change it.
-*   **Logs** (operator, admin): the log button on a container shows its last 500 log lines and follows new lines every 2 seconds (switch *Follow new lines* off to stop), like `l` in the TUI. Opening a log is logged in *History*.
-*   **Change expiry** (operator, admin): the clock button on a container sets a new time left from now (e.g. `30m`, `2h`, `1d`) or *Never expire*, like `e` in the TUI. Logged in *History*.
+*   **CPU / Memory** (every role): live CPU % and memory use / limit of running containers with small bars, updated every 5 seconds (one sample is shared by all users).
+*   **More actions** (⋮, operator, admin): *Logs*, *Change expiry* and *Delete*.
+*   **Logs** (operator, admin): *Logs* in the ⋮ menu shows its last 500 log lines and follows new lines every 2 seconds (switch *Follow new lines* off to stop), like `l` in the TUI. Opening a log is logged in *History*.
+*   **Change expiry** (operator, admin): *Change expiry* in the ⋮ menu sets a new time left from now (e.g. `30m`, `2h`, `1d`) or *Never expire*, like `e` in the TUI. Logged in *History*.
 *   **Docker** tab (every role): Docker engine and API version, host OS, CPUs and memory, and the downloaded VaultOS images with size, date and whether a container uses them.
 *   **Account** tab: every user can change their own password.
 *   Users can also be managed from the command line (each option runs and exits):

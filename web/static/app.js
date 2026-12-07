@@ -113,6 +113,36 @@ function iconButton(iconName, title, cls, handler) {
   return b;
 }
 
+// "More" button with a dropdown of actions (Bootstrap dropdown)
+function moreMenu() {
+  const root = el("div", "dropdown");
+  const toggle = iconButton("three-dots-vertical", "More actions", "", () => {});
+  toggle.dataset.bsToggle = "dropdown";
+  // Fixed positioning so the menu is not clipped by the scrolling table
+  toggle.dataset.bsPopperConfig = JSON.stringify({ strategy: "fixed" });
+  toggle.setAttribute("aria-expanded", "false");
+  const list = el("ul", "dropdown-menu dropdown-menu-end");
+  root.append(toggle, list);
+  return {
+    root,
+    toggle,
+    add(iconName, text, cls, handler) {
+      const item = el("button", `dropdown-item ${cls}`);
+      item.type = "button";
+      item.append(icon(iconName), " ", text);
+      item.addEventListener("click", handler);
+      const li = el("li");
+      li.appendChild(item);
+      list.appendChild(li);
+    },
+    divider() {
+      const li = el("li");
+      li.appendChild(el("hr", "dropdown-divider"));
+      list.appendChild(li);
+    },
+  };
+}
+
 function textButton(text, cls, handler) {
   const b = el("button", `btn-text ${cls || ""}`, text);
   b.type = "button";
@@ -222,10 +252,48 @@ async function reload() {
 
 // ---------- containers ----------
 
+let usageStarted = false;
+
 async function loadContainers() {
   containers = await api("GET", "/api/containers");
   fetchedAt = Date.now();
   renderContainers();
+  if (!usageStarted) {
+    usageStarted = true;
+    loadUsage().catch(() => {});
+  }
+}
+
+let usage = {};
+
+function usageCell(td, text, pct) {
+  const bar = el("div", "usage-bar");
+  const fill = el("div", "usage-fill");
+  fill.style.width = `${Math.min(100, pct)}%`;
+  fill.classList.toggle("usage-high", pct >= 80);
+  bar.appendChild(fill);
+  td.replaceChildren(el("div", "", text), bar);
+}
+
+function fillUsage(cpuTd, memTd, c) {
+  const u = c.status === "running" ? usage[c.id] : null;
+  if (!u) {
+    cpuTd.replaceChildren(el("span", "text-muted-green", "-"));
+    memTd.replaceChildren(el("span", "text-muted-green", "-"));
+    return;
+  }
+  usageCell(cpuTd, `${u.cpu.toFixed(1)}%`, u.cpu);
+  const memText = u.mem_limit ? `${formatBytes(u.mem_used)} / ${formatBytes(u.mem_limit)}` : formatBytes(u.mem_used);
+  usageCell(memTd, memText, u.mem_limit ? (u.mem_used / u.mem_limit) * 100 : 0);
+}
+
+async function loadUsage() {
+  usage = await api("GET", "/api/stats");
+  document.querySelectorAll("#rows td.stat-cpu").forEach((cpuTd) => {
+    const c = containers.find((x) => x.id === cpuTd.dataset.id);
+    const memTd = cpuTd.parentElement.querySelector("td.stat-mem");
+    if (c && memTd) fillUsage(cpuTd, memTd, c);
+  });
 }
 
 function remaining(c) {
@@ -260,7 +328,7 @@ function renderContainers() {
   const list = containers.filter(matches);
   if (!list.length) {
     const none = !containers.length;
-    emptyRow(body, 6, none ? "display" : "search",
+    emptyRow(body, 8, none ? "display" : "search",
       none ? (can.manage() ? "No containers yet. Click Create to make one." : "No containers yet.")
         : "No container matches the search.");
     return;
@@ -296,6 +364,11 @@ function renderContainers() {
       port.appendChild(el("span", "text-muted-green", "N/A"));
     }
 
+    const cpu = el("td", "stat-cpu mono");
+    const mem = el("td", "stat-mem mono");
+    cpu.dataset.id = mem.dataset.id = c.id;
+    fillUsage(cpu, mem, c);
+
     const expires = el("td", "expires mono");
     expires.dataset.id = c.id;
     fillExpires(expires, c);
@@ -319,21 +392,23 @@ function renderContainers() {
           await loadContainers();
         })));
       }
-      actions.appendChild(iconButton("file-earmark-text", "Logs", "", () => showLogs(c)));
-      actions.appendChild(iconButton("clock-history", "Change expiry", "icon-expiry", () => showExpiry(c)));
-      actions.appendChild(iconButton("trash3", "Delete", "icon-danger", async (e) => {
-        const button = e.currentTarget;
+      const menu = moreMenu();
+      actions.appendChild(menu.root);
+      menu.add("file-earmark-text", "Logs", "", () => showLogs(c));
+      menu.add("clock-history", "Change expiry", "", () => showExpiry(c));
+      menu.divider();
+      menu.add("trash3", "Delete", "text-danger", async () => {
         if (!await confirmDialog(`Delete ${c.base_name || c.name}?`, "The container is removed. This cannot be undone.", "Delete")) return;
-        await busy(button, async () => {
+        await busy(menu.toggle, async () => {
           await api("DELETE", `/api/containers/${c.id}`);
           toast(`Deleted ${c.base_name || c.name}.`);
           await loadContainers();
         });
-      }));
+      });
     }
     actionsTd.appendChild(actions);
 
-    tr.append(name, status, os, port, expires, actionsTd);
+    tr.append(name, status, os, port, cpu, mem, expires, actionsTd);
     body.appendChild(tr);
   }
 }
@@ -990,6 +1065,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   setInterval(() => {
     if (me.user && currentView === "containers" && !document.hidden) loadContainers().catch(() => {});
   }, 10000);
+  // CPU / memory every 5 seconds, like the TUI
+  setInterval(() => {
+    if (me.user && currentView === "containers" && !document.hidden) loadUsage().catch(() => {});
+  }, 5000);
 
   const session = await api("GET", "/api/session");
   version = session.version;

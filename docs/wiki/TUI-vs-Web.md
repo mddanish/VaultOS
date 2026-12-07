@@ -5,7 +5,7 @@ Both interfaces manage the same containers. Use the TUI for full control on the 
 | Feature | TUI | Web |
 |---------|:---:|:---:|
 | List containers: ID, name, status, OS, desktop, port, time left | Yes | Yes |
-| Live CPU / memory per container | Yes | No |
+| Live CPU / memory per container | Yes | Yes (every 5 s) |
 | Docker status (version, host, CPUs, memory) | Yes (status bar) | Yes (Docker tab) |
 | Downloaded VaultOS images (list) | Yes (image manager) | Yes (Docker tab) |
 | Delete expired containers automatically | Yes (every 3 s) | Yes (every 10 s) |

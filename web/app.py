@@ -7,6 +7,7 @@ also send the header `X-VaultOS: 1`: browsers cannot add it to cross-site
 requests without a CORS preflight, which this server never allows.
 Logins, logouts and every action are written to the history log.
 """
+import threading
 import time
 from pathlib import Path
 from typing import Optional
@@ -59,6 +60,9 @@ class UserUpdateBody(BaseModel):
 class PasswordBody(BaseModel):
     current: str = Field(max_length=1024)
     new: str = Field(max_length=1024)
+
+
+STATS_CACHE_SECONDS = 4
 
 
 class StorePullBody(BaseModel):
@@ -358,6 +362,26 @@ def create_app(manager, users, sessions, history, clock=time.time, jobs=None):
         now = clock()
         # Same as the dashboard refresh: expired containers are removed here
         return [container_row(manager, c, now) for c in run(manager.get_and_prune_containers)]
+
+    stats_cache = {"time": None, "data": {}}
+    stats_lock = threading.Lock()
+
+    @app.get("/api/stats", dependencies=[Depends(allowed("view"))])
+    def stats():
+        """Live CPU % and memory of running containers, sampled at most every few seconds for all users."""
+        with stats_lock:
+            now = clock()
+            if stats_cache["time"] is None or now - stats_cache["time"] >= STATS_CACHE_SECONDS:
+                try:
+                    sample = manager.get_stats(manager.list_containers())
+                except Exception as e:
+                    raise HTTPException(503, f"Docker is not reachable: {e}")
+                stats_cache["data"] = {
+                    cid: {"cpu": round(cpu, 1), "mem_used": used, "mem_limit": limit}
+                    for cid, (cpu, used, limit) in sample.items()
+                }
+                stats_cache["time"] = now
+            return stats_cache["data"]
 
     @app.post("/api/containers", dependencies=[Depends(require_csrf)], status_code=201)
     def create(body: CreateBody, request: Request, user: str = Depends(allowed("manage"))):

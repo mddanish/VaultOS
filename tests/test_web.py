@@ -41,6 +41,7 @@ class FakeManager:
         self.fail_create = None
         self.fail_expiry = None
         self.fail_logs = None
+        self.fail_stats = None
 
     def list_containers(self):
         return list(self.containers)
@@ -66,6 +67,12 @@ class FakeManager:
 
     def delete_container(self, cid):
         self.calls.append(("delete", cid))
+
+    def get_stats(self, containers):
+        self.calls.append(("stats", [c.id for c in containers]))
+        if self.fail_stats:
+            raise RuntimeError(self.fail_stats)
+        return {"aaa111": (12.345, 300 * 1024 ** 2, 1024 ** 3)}
 
     def read_logs(self, cid, tail=500, since=None):
         self.calls.append(("logs", cid, tail, since))
@@ -734,6 +741,45 @@ class TestLogs(WebCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("gone", r.json()["error"])
         self.assertEqual(self.actions()[-1][1:], ("view logs", "aaa111", False))
+
+
+class TestStats(WebCase):
+    def setUp(self):
+        super().setUp()
+        self.app = create_app(self.manager, self.users, self.sessions, self.history, clock=self.clock)
+        self.client = TestClient(self.app)
+
+    def samples(self):
+        return [c for c in self.manager.calls if c[0] == "stats"]
+
+    def test_viewer_gets_stats(self):
+        r = self.as_user("vic").get("/api/stats")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json(), {"aaa111": {"cpu": 12.3, "mem_used": 300 * 1024 ** 2, "mem_limit": 1024 ** 3}})
+        self.assertEqual(self.samples(), [("stats", ["aaa111", "bbb222"])])
+
+    def test_shared_cache(self):
+        a, b = self.as_user("vic"), self.as_user("olive")
+        a.get("/api/stats")
+        self.clock.now += 3
+        b.get("/api/stats")
+        self.assertEqual(len(self.samples()), 1)   # Several users share one sample
+        self.clock.now += 1
+        a.get("/api/stats")
+        self.assertEqual(len(self.samples()), 2)
+
+    def test_not_logged_in_history(self):
+        self.as_user("vic").get("/api/stats")
+        self.assertEqual([a for a in self.actions() if a[1] not in ("login",)], [])
+
+    def test_login_required(self):
+        self.assertEqual(TestClient(self.app).get("/api/stats").status_code, 401)
+
+    def test_docker_down(self):
+        self.manager.fail_stats = "socket missing"
+        r = self.as_user("vic").get("/api/stats")
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("socket missing", r.json()["error"])
 
 
 if __name__ == "__main__":
