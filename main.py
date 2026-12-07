@@ -3,31 +3,29 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Header, Footer, DataTable, Button, Static
 from textual import on, work
 from docker_manager import (
-    DockerManager, build_shell_command, get_host_port, get_network_mode, get_os_desktop, get_shell_user,
+    DockerManager, get_host_port, get_network_mode, get_os_desktop, get_shell_user,
     display_name, has_persistent_data,
 )
 from config import format_os_label, format_desktop_label, format_bytes
 from ui.modals import DownloadProgressModal, CreateContainerModal, AboutModal, ConfirmModal, ExpiryModal
 from ui.logs import LogViewerModal
 from ui.images import ImagesModal
+from ui.shell import ShellModal
 from templates import TemplateStore
 import asyncio
-import shutil
 import sys
-import subprocess
 import time
 import webbrowser
-
-from textual.app import SuspendNotSupported
 
 POLL_INTERVAL = 3   # seconds between Docker polls (also prunes expired containers)
 STATS_INTERVAL = 5  # seconds between CPU/memory samples
 
 SEP = "│"
 
-# docker exec's own failure codes (daemon error, cannot run, not found). Other codes
+# Exit codes of a shell that could not start (cannot run, not found). Other codes
 # are the shell's last command status and are not errors of VaultOS.
-DOCKER_EXEC_ERRORS = (125, 126, 127)
+SHELL_START_ERRORS = (126, 127)
+SHELL_START_SECONDS = 3
 
 # (header, key, fixed width). Name (None) takes the remaining width.
 COLUMNS = [
@@ -405,24 +403,31 @@ class VaultOSApp(App):
         if row["status"] != "running":
             self.notify("Start the container before opening a shell.", severity="warning")
             return
-        if not shutil.which("docker"):
-            self.notify("The 'docker' command was not found on PATH.", severity="error")
-            return
         user = None if as_root else row["user"]
-        cmd = build_shell_command(cid, user)
+        self._start_shell(cid, row["name"], user)
+
+    @work(thread=True, exclusive=True, group="shell")
+    def _start_shell(self, cid, name, user):
         try:
-            with self.suspend():
-                print(f"VaultOS: shell in {row['name']} as {user or 'root'}. Type 'exit' to return.\n")
-                code = subprocess.call(cmd)
-        except SuspendNotSupported:
-            self.notify("This terminal cannot hand over control. Run: " + " ".join(cmd[:-2]) + " sh",
-                        severity="error", timeout=15)
-            return
+            session = self.manager.open_shell(cid, user)
         except Exception as e:
-            self.notify(f"Shell failed: {e}", severity="error")
+            self.call_from_thread(self.notify, f"Shell failed: {e}", severity="error")
             return
-        if code in DOCKER_EXEC_ERRORS:
-            self.notify(f"docker exec failed (exit code {code}).", severity="error")
+        title = f"Shell: {name} as {user or 'root'}"
+        self.call_from_thread(self.push_screen, ShellModal(session, title), self._shell_closed)
+
+    def check_action(self, action, parameters):
+        # In the shell popup, Ctrl+Q goes to the shell instead of quitting VaultOS
+        if action == "quit" and isinstance(self.screen, ShellModal):
+            return False
+        return True
+
+    def _shell_closed(self, result):
+        # A shell that ends at once with 126/127 could not start. Later, those codes
+        # are only the status of the user's last command (for example a typo before exit).
+        if result and result["code"] in SHELL_START_ERRORS and result["seconds"] < SHELL_START_SECONDS:
+            detail = f": {result['message']}" if result["message"] else "."
+            self.notify(f"The shell could not start (exit code {result['code']}){detail}", severity="error", timeout=10)
         self.action_refresh_list()
 
     # ---------- images ----------

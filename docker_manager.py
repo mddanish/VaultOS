@@ -139,12 +139,50 @@ def get_shell_user(container):
     return (container.labels or {}).get(LABEL_USER) or DEFAULT_DESKTOP_USER
 
 
-def build_shell_command(container_id, user=None):
-    """`docker exec` command for an interactive shell. user=None runs as root."""
-    cmd = ["docker", "exec", "-it"]
-    if user:
-        cmd += ["-u", user]
-    return cmd + [container_id, "sh", "-c", SHELL_SCRIPT]
+SHELL_TERM = "xterm-256color"
+
+
+class ShellSession:
+    """Interactive shell in a container: a Docker exec with a TTY and a raw socket."""
+
+    def __init__(self, api, exec_id, sock):
+        self.api = api
+        self.exec_id = exec_id
+        self._sock = sock
+        # docker-py wraps the socket (SocketIO) on Unix; the raw socket has send/recv
+        self._raw = getattr(sock, "_sock", sock)
+
+    def send(self, data):
+        self._raw.sendall(data)
+
+    def recv(self, size=65536):
+        """Shell output. b"" when the shell has ended."""
+        return self._raw.recv(size)
+
+    def resize(self, rows, cols):
+        self.api.exec_resize(self.exec_id, height=rows, width=cols)
+
+    def exit_code(self):
+        return self.api.exec_inspect(self.exec_id).get("ExitCode")
+
+    def close(self):
+        # Shutdown ends the shell's input and wakes a blocked recv. The socket itself is
+        # closed through docker-py's response: closing the socket first makes that
+        # response print "I/O operation on closed file" when it is garbage collected.
+        try:
+            self._raw.shutdown(socket.SHUT_RDWR)
+        except Exception:
+            try:
+                self._raw.close()  # Sockets without shutdown (Windows named pipes)
+            except Exception:
+                pass
+        # Close docker-py's HTTP response now, in the right order, instead of at garbage collection
+        response = getattr(self._sock, "_response", None)
+        if response is not None:
+            try:
+                response.close()
+            except Exception:
+                pass
 
 
 CUSTOM_IMAGE_PREFIX = "vaultos-custom-"
@@ -490,6 +528,16 @@ class DockerManager:
             except RuntimeError as e:
                 errors.append(str(e))
         return removed, errors
+
+    def open_shell(self, container_id: str, user=None) -> ShellSession:
+        """Starts an interactive shell. user=None runs as the container's default user (root)."""
+        api = self.client.api
+        exec_id = api.exec_create(
+            container_id, ["sh", "-c", SHELL_SCRIPT], stdin=True, tty=True,
+            user=user or "", environment={"TERM": SHELL_TERM},
+        )["Id"]
+        sock = api.exec_start(exec_id, tty=True, socket=True)
+        return ShellSession(api, exec_id, sock)
 
     def open_log_stream(self, container_id: str, tail: int = 500):
         """

@@ -20,8 +20,8 @@ The table lists every container VaultOS created: ID, name, status, OS, desktop, 
 | | Stop | Stop the selected container. |
 | `o` | Open | Open the desktop in your browser. |
 | `l` | Logs | Show the container log. New lines follow; `f` toggles follow, `Esc` closes. |
-| `s` | Shell | Open a shell as the desktop user (`abc` or your custom user). `exit` returns to VaultOS. |
-| `S` | | Open a root shell. |
+| `s` | Shell | Open a shell in a popup as the desktop user (`abc` or your custom user). |
+| `S` | | Open a root shell in a popup. |
 | `e` | Expiry | Set a new time left, or *Never Expire*. |
 | `i` | | Image manager (see below). |
 | `d` | Delete | Delete the container (asks for confirmation). |
@@ -29,7 +29,15 @@ The table lists every container VaultOS created: ID, name, status, OS, desktop, 
 | `?` | | About. |
 | `q` | | Quit. |
 
-The shell runs `docker exec`, so it needs the `docker` command on `PATH` and a running container.
+## Shell popup
+
+The shell opens in a popup inside the dashboard. It runs through the Docker API, so the `docker` command is not needed. The container must be running.
+
+* Keys go to the shell, also `Tab`, `Esc`, `Ctrl+C` and `Ctrl+Q`.
+* Full-screen programs (`top`, `vi`, `nano`) work. The shell follows the popup size.
+* Paste with your terminal's paste key.
+* Close: type `exit`, press `Ctrl+]`, or click *Close*.
+* If the shell cannot start, the dashboard shows the error.
 
 ## Creation wizard
 

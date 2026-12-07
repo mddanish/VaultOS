@@ -43,7 +43,7 @@ Set a password (min 8 characters) to require a login. The login user defaults to
 
 ## Harden desktop
 
-Sets webtop's `HARDEN_DESKTOP`. The desktop user loses `sudo`, terminals and "open with" tools, and browser file transfers are off. The list shows `(hardened)`. Admins can still use the TUI shell, which runs through `docker exec`.
+Sets webtop's `HARDEN_DESKTOP`. The desktop user loses `sudo`, terminals and "open with" tools, and browser file transfers are off. The list shows `(hardened)`. Admins can still use the TUI shell, which runs through the Docker API (`exec`).
 
 ## GPU acceleration
 

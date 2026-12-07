@@ -6,6 +6,7 @@ They run wherever a Docker daemon is reachable (GitHub's ubuntu-latest
 runners have one). They are skipped only when no daemon can be reached.
 """
 import os
+import re
 import ssl
 import urllib.error
 import urllib.request
@@ -18,7 +19,7 @@ import unittest
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from docker_manager import DockerManager, build_shell_command, gpu_available  # noqa: E402
+from docker_manager import DockerManager, gpu_available  # noqa: E402
 
 
 def _connect():
@@ -111,18 +112,30 @@ class TestDockerIntegration(unittest.TestCase):
 
     def _shell_identity(self, cid, user):
         """
-        Runs the dashboard's shell command (without a TTY) and returns
+        Opens the dashboard's shell (Docker exec with a TTY) and returns
         (uid of the shell, uid of `user` in the container, working directory).
         Names are not compared: LSIO init gives the desktop user uid 1000, which
         the image also has for 'dockremap', so `whoami` may print either name.
         """
         self._wait_ready(cid)
-        cmd = [part for part in build_shell_command(cid, user) if part != "-it"]
-        cmd.insert(2, "-i")
-        script = f"id -u; id -u {user or 'root'}; pwd; exit\n"
-        out = subprocess.run(cmd, input=script, capture_output=True, text=True, timeout=60)
-        self.assertEqual(out.returncode, 0, out.stderr)
-        return tuple(out.stdout.split())
+        session = DM.open_shell(cid, user)
+        try:
+            session.resize(24, 120)
+            # The TTY echoes the command; only the real output has digits after "ID:"
+            name = user or "root"
+            session.send(f'printf "ID:%s:%s:%s\\n" "$(id -u)" "$(id -u {name})" "$PWD"; exit\r'.encode())
+            out, deadline = b"", time.time() + 60
+            while time.time() < deadline:
+                data = session.recv()
+                if not data:
+                    break
+                out += data
+        finally:
+            session.close()
+        match = re.search(rb"ID:(\d+):(\d+):(/\S*)", out)
+        self.assertIsNotNone(match, out)
+        self.assertEqual(session.exit_code(), 0)
+        return tuple(part.decode() for part in match.groups())
 
     def _wipe(self, *paths):
         """Deletes files the container created in host folders (they may belong to another uid)."""
