@@ -134,7 +134,7 @@ Both interfaces manage the same containers and can run at the same time.
 | Remove one or all unused VaultOS images (also custom builds) | ✅ | ✅ |
 | Templates (shared file) | ✅ | ✅ |
 | Shell | ✅ | ✅ |
-| Users, roles, sessions, history | ❌ | ✅ |
+| Users, roles, sessions, history | ✅ | ✅ |
 
 ### Running Tests
 ```bash
@@ -154,6 +154,7 @@ Docker integration tests (`tests/test_docker_integration.py`) need a running Doc
     *   `s`: Open a shell in a popup as the desktop user (`abc` or your custom user). Type `exit`, press `Ctrl+]` or click *Close* to return to the dashboard. Full-screen programs (`top`, `vi`, `nano`) work, and the shell follows the popup size.
     *   `S`: Open a root shell in a popup
     *   `i`: Manage images. *Installed* tab: list VaultOS images (webtop, Kali Linux and `vaultos-custom-*`), remove one, or remove all unused. *App Store* tab: every OS/desktop for this machine (including Kali Linux), in three lists: *Downloaded*, *Available* and *Updates* (downloaded desktops with a newer image in the registry; checked when the tab opens and with *Check Updates*). *Download* / *Update* pulls the selected desktop, *Update All* pulls every desktop in *Updates*, *Remove* deletes a downloaded desktop no container uses. Downloads show a progress bar with a percentage. Running containers keep the old image until they are re-created.
+    *   `w`: Web users, sessions and history (same files as `vaultos web`). *Users*: add, change role, reset password, remove. *Sessions*: who is logged in to the web; *End session* logs them out. *History*: the web History, filter by user. Changes are logged in History as the user `tui`, and changing a user's role or password, or removing the user, ends that user's web sessions.
     *   `d`: Delete selected container (asks for confirmation)
     *   `r`: Refresh List
     *   `q`: Quit

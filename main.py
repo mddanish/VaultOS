@@ -118,6 +118,7 @@ class VaultOSApp(App):
         ("s", "open_shell", "Shell"),
         ("S", "open_root_shell", "Root Shell"),
         ("i", "manage_images", "Images"),
+        ("w", "web_admin", "Web"),
         ("d", "delete_container", "Delete"),
         ("?", "show_about", "About"),
     ]
@@ -478,6 +479,12 @@ class VaultOSApp(App):
     @on(Button.Pressed, "#btn_expiry")
     def on_expiry_btn(self):
         self.action_edit_expiry()
+
+    def action_web_admin(self):
+        """VaultOS Web users, sessions and history (same files as `vaultos web`)."""
+        from ui.web_admin import WebAdminModal
+        from web.admin import WebAdmin
+        self.push_screen(WebAdminModal(WebAdmin()))
 
     def action_edit_expiry(self):
         cid, row = self._selected()

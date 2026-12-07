@@ -25,6 +25,7 @@ The table lists every container VaultOS created: ID, name, status, OS, desktop, 
 | `S` | | Open a root shell in a popup. |
 | `e` | Expiry | Set a new time left, or *Never Expire*. |
 | `i` | | Image manager (see below). |
+| `w` | | VaultOS Web users, sessions and history (see below). |
 | `d` | Delete | Delete the container (asks for confirmation). |
 | `r` | Refresh | Refresh the list. |
 | `?` | | About. |
@@ -62,3 +63,12 @@ All options are described in [Desktop Options](Desktop-Options).
 * The create wizard also shows a progress bar with a percentage when it must download the image first.
 
 Running containers keep the old image until you create them again.
+
+## Web users, sessions and history (`w`)
+
+Manage [VaultOS Web](VaultOS-Web) from the TUI. It uses the same files as `vaultos web`, so set the same `VAULTOS_HOME` for both.
+
+* **Users** tab: add a user (name, role, password), change the role, reset the password, remove the user. The last admin cannot be removed or demoted.
+* **Sessions** tab: who is logged in to the web, from which IP, since when and last activity (updated at least every 30 seconds while the user is active). *End session* logs the user out at their next request. Shows *not running* when the web server is not running.
+* **History** tab: the web History (newest 500), filter by user.
+* Every change is logged in the web History as the user `tui`. Changing a user's role or password, or removing the user, ends that user's web sessions, as in the web.

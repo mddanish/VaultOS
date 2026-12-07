@@ -58,6 +58,7 @@ Use `--set-password` to reset a forgotten admin password.
 ## Sessions and lockout
 
 * A login session lasts 8 hours. All sessions end when the server restarts.
+* The TUI (`w`) can also manage users, see and end sessions, and read History. See [Terminal UI](Terminal-UI).
 * 5 wrong passwords lock logins for 60 seconds.
 
 See [Security](Security) before you use `--host 0.0.0.0`.

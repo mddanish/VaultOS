@@ -614,6 +614,8 @@ class TestCli(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.users = UserStore(os.path.join(self.tmp.name, "web.json"), iterations=1000)
         self.history = HistoryLog(os.path.join(self.tmp.name, "history.jsonl"))
+        self.sessions_path = os.path.join(self.tmp.name, "web_sessions.json")
+        self.sessions = SessionManager(path=self.sessions_path)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -632,7 +634,7 @@ class TestCli(unittest.TestCase):
                 mock.patch("web.cli.getpass.getpass", lambda prompt: next(answers)), \
                 mock.patch("docker_manager.DockerManager", manager), \
                 redirect_stdout(out), redirect_stderr(err):
-            code = cli.run(argv, users=self.users, history=self.history,
+            code = cli.run(argv, users=self.users, history=self.history, sessions=self.sessions,
                            serve=lambda app, **kw: served.update(kw, app=app))
         return code, served, out.getvalue() + err.getvalue()
 
@@ -669,6 +671,7 @@ class TestCli(unittest.TestCase):
         code, served, _ = self.run_cli([], answers=[PASSWORD, PASSWORD])
         self.assertEqual(code, 0)
         self.assertEqual((served["host"], served["port"]), ("127.0.0.1", 8080))
+        self.assertFalse(os.path.exists(self.sessions_path))  # removed when the server stops
         self.assertEqual(self.users.role("admin"), "admin")
 
     def test_serve_and_warning(self):

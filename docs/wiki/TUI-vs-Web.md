@@ -24,12 +24,13 @@ Both interfaces manage the same containers. Use the TUI for full control on the 
 | App Store: downloaded / available / updates, download, update, remove | Yes | Yes (operator, admin change images) |
 | Download progress with percentage and bar | Yes | Yes |
 | Remove one or all unused images | Yes | Yes (operator, admin; Docker tab) |
-| Users and roles | No | Yes |
-| Login, sessions, history | No | Yes |
+| Users and roles | Yes (`w`) | Yes (admin) |
+| Web sessions and history | Yes (`w`; changes logged as `tui`) | Yes (admin) |
+| Login | No (local terminal) | Yes |
 | Remote access | No (local terminal) | Yes (see [Security](Security)) |
 
 Notes:
 
 * Both interfaces create containers through the same code (`docker_manager.py`), so the same input is accepted or refused in both.
 * An expiry changed in the TUI or the web is used by both (it is stored in `~/.vaultos/expiry.json`).
-* Use the TUI (or `docker` commands) for the features that the web does not have.
+* Web users, sessions and history are the same in both: the TUI reads and changes the web's files.
