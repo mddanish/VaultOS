@@ -5,12 +5,16 @@
 ### Main Dashboard
 The primary interface of VaultOS. 
 - **Grid Layout**: Shows a responsive table of active containers.
-- **Columns**: Displays Container ID, Name, Status, OS Distribution, Desktop Environment, Host Port, and Expiration Timer.
-- **Status Bar**: Provides real-time feedback on Docker connection status (`🟢 Connected`), Engine API version, and a summary of Total/Running/Stopped containers.
-- **Toolbar**: Quick access buttons for creation and lifecycle management (`Create`, `Start`, `Stop`, `Delete`, `Refresh`).
+- **Columns**: Container ID, Name, Status, OS, Desktop, Host Port, live CPU and Memory, and the Expiration Timer.
+- **Status Bar**: Docker version, host OS, CPUs and memory, container counts, and the number and size of downloaded VaultOS images.
+- **Toolbar**: `Create`, `Start`, `Stop`, `Open`, `Logs`, `Shell`, `Expiry`, `Delete`, `Refresh`.
 
-![Main TUI](TUI1.png)
 ![Dashboard Grid](TUI2.png)
+
+### Image Manager (`i`)
+The *App Store* tab lists every desktop as *Downloaded*, *Available* and *Updates*, with size, in-use state and update status.
+
+![Image Manager](TUI1.png)
 
 ---
 
@@ -20,39 +24,41 @@ The primary interface of VaultOS.
 
 #### Default Mode
 The standard, quick-start configuration.
-- **Name**: User defines a simple identifier (e.g., `dev-box`).
-- **Port**: Maps to a local host port (default `3001`).
-- **Mode Selected**: `Default` is chosen for a standardized, ephemeral Alpine/XFCE container.
+- **Template**: Use a saved template, or save these settings as one.
+- **Name** and **Port**: A simple identifier (e.g., `vault1`) and the local host port (e.g., `3001`).
+- **CPU, Memory, Desktop Login, Network, Harden and GPU**: Optional settings on the same step.
+- **Mode Selected**: `Default`.
 
 ![Default Mode](Default.png)
 
 #### Persistent Mode
 For environments that require data retention.
 - **Mode Selected**: `Persistent`.
-- **Volume Path**: A host path is provided (e.g., `C:/data/config`) to ensure `/config` data survives container restarts.
-- **Advanced Options**: The checkbox "Enable Advanced Options" is visible, allowing further customization in Step 3.
+- **Volume Path** (Step 2): A host path (e.g., `/data/vault2/config`) keeps `/config` data when the container is re-created.
+- **Advanced Options** (Step 2): The checkbox "Enable Advanced Options" adds Step 3.
 
 ![Persistent Mode 1](Persistant1.png)
 
 #### Ephemeral Mode
 For temporary, disposable workspaces.
 - **Mode Selected**: `Ephemeral`.
-- **Timer Input**: A timer field appears (e.g., `30s`, `2h`) to set the lifespan of the container.
+- **Timer Input** (Step 2): A timer field (e.g., `30s`, `2h`) sets the lifespan of the container.
 
 ![Ephemeral Mode](Epheremal1.png)
 
 ### Step 2: Distribution & Desktop
 Selecting the environment flavor.
-- **OS Distribution**: A dropdown allows selection of base Linux distros (Alpine, Ubuntu, Arch, Fedora, etc.).
-- **Desktop Environment**: Context-aware dropdown to choose the desktop interface (XFCE, KDE, MATE, i3).
+- **OS Distribution**: Alpine, Arch, Debian, Fedora, Ubuntu and Kali Linux.
+- **Desktop Environment**: The desktops available for that OS (XFCE, KDE, MATE, i3).
+- **Custom image**: Optional, replaces OS and Desktop.
 
 ![Distribution Selection](Persistant2.png)
 ![Ephemeral Desktop Selection](Epheremal2.png)
 
 ### Step 3: Advanced Configuration
 Only available in Persistent mode with "Advanced Options" checked.
-- **Custom User**: Allows replacing the default `abc` user with a custom username (e.g., `danish`).
-- **Home Mapping**: Maps a host directory to the custom user's home (e.g., `/data/home` -> `/home/danish`), ensuring full user persistence and correct permissions.
+- **Custom User**: Replaces the default `abc` user with a custom username (e.g., `mario`).
+- **Home Mapping**: Maps a host directory to the custom user's home (e.g., `/data/vault2/home` -> `/home/mario`).
 
 ![Advanced Config](Persistant3.png)
 
