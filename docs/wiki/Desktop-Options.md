@@ -35,7 +35,7 @@ Instead of a full desktop, a container can run one app. Choose the app type as t
 | Type | Apps |
 |------|------|
 | Browser | Firefox, Chromium, Brave, LibreWolf, Ungoogled Chromium, Zen Browser |
-| Developer | VSCodium, VS Code, GitHub Desktop, GitQlient, DB Browser for SQLite |
+| Developer | VSCodium, VS Code, GitHub Desktop, GitQlient, SQLite Browser |
 | Security | Wireshark, Remmina, KeePassXC |
 | Office | LibreOffice, Thunderbird, Obsidian |
 

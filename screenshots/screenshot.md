@@ -4,7 +4,7 @@
 
 ### Main Dashboard
 The primary interface of VaultOS. 
-- **Grid Layout**: Shows a responsive table of active containers.
+- **Grid Layout**: Shows a responsive table of active containers, desktops and apps.
 - **Columns**: Container ID, Name, Status, OS, Desktop, Host Port, live CPU and Memory, and the Expiration Timer.
 - **Status Bar**: Docker version, host OS, CPUs and memory, container counts, and the number and size of downloaded VaultOS images.
 - **Toolbar**: `Create`, `Start`, `Stop`, `Open`, `Logs`, `Shell`, `Expiry`, `Delete`, `Refresh`.
@@ -12,7 +12,7 @@ The primary interface of VaultOS.
 ![Dashboard Grid](TUI2.png)
 
 ### Image Manager (`i`)
-The *App Store* tab lists every desktop as *Downloaded*, *Available* and *Updates*, with size, in-use state and update status.
+The *App Store* tab lists every desktop and app as *Downloaded*, *Available* and *Updates*, with size, in-use state and update status.
 
 ![Image Manager](TUI1.png)
 
@@ -46,10 +46,11 @@ For temporary, disposable workspaces.
 
 ![Ephemeral Mode](Epheremal1.png)
 
-### Step 2: Distribution & Desktop
+### Step 2: Distribution & Desktop, or App
 Selecting the environment flavor.
-- **OS Distribution**: Alpine, Arch, Debian, Fedora, Ubuntu and Kali Linux.
+- **OS or app type**: Alpine, Arch, Debian, Fedora, Ubuntu and Kali Linux, or an app type: Browser, Developer, Security or Office.
 - **Desktop Environment**: The desktops available for that OS (XFCE, KDE, MATE, i3).
+- **App**: For an app type, the app to run (for example Firefox). The Ephemeral example below runs Firefox.
 - **Custom image**: Optional, replaces OS and Desktop.
 
 ![Distribution Selection](Persistant2.png)

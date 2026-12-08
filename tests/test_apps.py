@@ -48,8 +48,15 @@ class TestAppConfig(unittest.TestCase):
         self.assertFalse(is_app_group("kali"))
         self.assertEqual(format_os_label("developer"), "Developer")
         self.assertEqual(format_desktop_label("vscodium"), "VSCodium")
-        self.assertEqual(format_desktop_label("sqlitebrowser"), "DB Browser for SQLite")
+        self.assertEqual(format_desktop_label("sqlitebrowser"), "SQLite Browser")
         self.assertEqual(format_desktop_label("kde"), "KDE")
+
+    def test_labels_fit_tui_columns(self):
+        import main
+        width = next(w for _, key, w in main.COLUMNS if key == "desktop")
+        for apps in APP_GROUPS.values():
+            for app in apps:
+                self.assertLessEqual(len(format_desktop_label(app)), width, app)
 
 
 class TestAppCreate(unittest.TestCase):

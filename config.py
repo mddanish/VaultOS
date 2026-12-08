@@ -1,7 +1,7 @@
 import re
 
 # Keep in sync with pyproject.toml (checked by tests/test_version.py)
-VERSION = "1.24.0"
+VERSION = "1.24.1"
 
 # Supported webtop tags. Enterprise Linux ("el") tags are deprecated upstream
 # (linuxserver/docker-webtop, 07.05.26) and are no longer offered.
@@ -31,7 +31,7 @@ APP_LABELS = {
     "firefox": "Firefox", "chromium": "Chromium", "brave": "Brave", "librewolf": "LibreWolf",
     "ungoogled-chromium": "Ungoogled Chromium", "zen": "Zen Browser",
     "vscodium": "VSCodium", "vscode": "VS Code", "github-desktop": "GitHub Desktop",
-    "gitqlient": "GitQlient", "sqlitebrowser": "DB Browser for SQLite",
+    "gitqlient": "GitQlient", "sqlitebrowser": "SQLite Browser",
     "wireshark": "Wireshark", "remmina": "Remmina", "keepassxc": "KeePassXC",
     "libreoffice": "LibreOffice", "thunderbird": "Thunderbird", "obsidian": "Obsidian",
 }
